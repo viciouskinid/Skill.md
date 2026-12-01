@@ -9,6 +9,8 @@ You usually cannot see the browser console or network tab of the app you build. 
 
 This skill fixes that by embedding a small, dependency-free script in the app. One hotkey opens an overlay that summarizes what went wrong and copies a complete, AI-readable report to the clipboard. The human pastes it into the chat, and you get the errors, the stack traces, the exact requests/responses that led up to them, and (when the AI has asked the human to switch them on) cookie, storage, WebSocket, performance, DOM and app-state details.
 
+> **Note for humans (the AI needs no action from this note):** the script in "The script" section is a single self-contained block. To use it on a site you did not write, copy only the code *between* the `<script>` and `</script>` lines (not the tags themselves) and paste it into the browser DevTools console, or better, into a Tampermonkey userscript. It renders correctly on pages that enforce Trusted Types or strict CSP. See "Injecting it into a site you do not control" below for the details and limits. If you ask the AI for a "console version", it should output that same script body with no `<script>` tags and change nothing else.
+
 ## What it captures
 
 Always on:
@@ -111,17 +113,19 @@ The script must run **before any other script** on the page. Otherwise early err
 3. If the app is clearly meant for production (a deployed site, not a prototype or local tool), wrap the install in a dev-only condition (e.g. `localhost`, `?debug=1`, or `import.meta.env.DEV`) and mention that you did so. The overlay exposes request bodies and, when enabled, cookie, storage, DOM and state contents, so it should not ship to end users by accident.
 4. If the page already has a CSP, allow the inline script (nonce/hash) or load it as a same-origin file.
 
-If you are modifying an app that already contains the overlay (`window.__aiFeedback` appears in the source), leave it alone, unless the user asks for the newer features: the header comment of this version says `ai-debug-overlay v3`, and older copies lack the source checkboxes, Compare tab, persistence and dragging. To upgrade, replace the whole old script block with the current one (do not merge by hand).
+If you are modifying an app that already contains the overlay (`window.__aiFeedback` appears in the source), leave it alone, unless the user asks for the newer features: the header comment of this version says `ai-debug-overlay v3`, and older copies lack the source checkboxes, Compare tab, persistence and dragging. Early v3 copies also render with plain `innerHTML`, which fails on pages that enforce Trusted Types; the current script has a `setHTML` helper (look for it) that does not. To upgrade, replace the whole old script block with the current one (do not merge by hand).
 
 ### Injecting it into a site you do not control
 
-The script is self-contained, so it can also be injected without editing the site (useful for debugging a login on someone else's page):
+The script is self-contained, so it can also be injected without editing the site (useful for debugging a login on someone else's page). Humans can copy the script body (everything between the `<script>` and `</script>` lines) for any of these:
 
 - **Userscript manager (Tampermonkey/Violentmonkey), best option**: wrap the script body (without the `<script>` tags) in a userscript with `// @match` for the site, `// @run-at document-start` and `// @grant none`. It runs first on every load, so nothing is missed and `persist` can follow a login redirect. Use `?aidebug=…` links or the checkboxes to choose sources.
-- **DevTools console or a Chrome *Snippet***: paste the script body and run it. It starts late (earlier errors and requests are missed, and code that already grabbed `fetch`/`WebSocket` is not seen) and must be pasted again after each full page load. Firefox asks you to type "allow pasting" first.
+- **DevTools console or a Chrome *Snippet***: paste the script body and run it. It starts late (earlier errors and requests are missed, and code that already grabbed `fetch`/`WebSocket` is not seen) and must be pasted again after each full page load. Chrome and Firefox ask you to type "allow pasting" first. If `window.__aiFeedback` already exists (an earlier paste), the script silently does nothing: reload first. Press Alt+Shift+D with the page focused (not the DevTools console), or run `__aiFeedback.toggle(true)`; the `?aidebug=…,open` auto-open does not fire for a late paste.
 - **Bookmarklet**: impractical, the script is too large.
-- Sites that enforce **Trusted Types** (some Google properties, for example) can block the overlay's `innerHTML` use, and strict CSPs can block inline injection by some methods. Only the top frame is covered; iframes need their own injection.
-- Only do this on sites and accounts you are entitled to test, and treat reports from real logins as sensitive even though values are masked.
+- **Trusted Types and strict CSP**: the overlay builds its UI through a Trusted Types policy when the page allows creating one, and otherwise by constructing DOM nodes directly (`DOMParser`, `createContextualFragment` and `insertAdjacentHTML` are Trusted Types sinks too, so they are not used). Its styles use a constructed stylesheet, falling back to a `<style>` element. This covers most enforcing sites. A CSP that also blocks `blob:` URLs can still break the Download buttons; Copy report does not need them.
+- Only the top frame is covered; iframes need their own injection (in DevTools, check the console context dropdown says `top`).
+- A third-party error that shows up while the overlay is installed (for example inside a tag manager's `gtm.js`) is usually the site's own bug. Confirm by reloading without the overlay, or check the stack for a `VM…` frame from the pasted script.
+- Only do this on sites and accounts you are entitled to test, and treat reports from real logins as sensitive even though values are masked. The overlay also writes `__aiDebugPrefs` (and, with `persist`, `__aiDebugLog`) into the site's storage.
 
 ## Using a report when the human pastes one
 
@@ -156,7 +160,7 @@ __aiFeedback.json();                              // everything, structured
 
 ```html
 <script>
-/* ai-debug-overlay v3: captures console/runtime errors + network traffic, plus optional sources (cookies, storage, IndexedDB, caches, WebSocket, input trail, perf, env, a11y, DOM, app state), log persistence and baseline compare; Alt+Shift+D toggles a draggable overlay. */
+/* ai-debug-overlay v3 (Trusted Types / CSP-safe build): captures console/runtime errors + network traffic, plus optional sources (cookies, storage, IndexedDB, caches, WebSocket, input trail, perf, env, a11y, DOM, app state), log persistence and baseline compare; Alt+Shift+D toggles a draggable overlay. */
 (() => {
   if (window.__aiFeedback) return;
 
@@ -167,8 +171,6 @@ __aiFeedback.json();                              // everything, structured
     slowMs: 2000,           // requests slower than this are flagged in the summary
     redactHeaders: ['authorization', 'cookie', 'set-cookie', 'x-api-key', 'proxy-authorization'],
     redactKeys: /pass(word)?|secret|token|api[_-]?key|authorization|session/i,
-    // Browser-state capture. These are the defaults; the human can flip them live under
-    // "Capture settings" in the overlay (the choice is remembered in localStorage.__aiDebugPrefs).
     capture: { // which sources start on; everything except cookies is off until someone asks for it
       cookies: true, localStorage: false, sessionStorage: false, indexedDB: false, cache: false, appState: false,
       ws: false, postMessage: false, input: false, nav: false, mutations: false,
@@ -178,7 +180,7 @@ __aiFeedback.json();                              // everything, structured
     maxStorageValueChars: 600, // per cookie/storage value in the copied or downloaded report
     idbSampleRecords: 5,       // records sampled per IndexedDB object store
     pollMs: 1500,              // how often cookies / Web Storage are diffed for changes made outside the patched APIs
-    caps: { realtime: 200, activity: 200, storage: 200 }, // max kept entries per noisy type, so they cannot evict errors and requests
+    caps: { realtime: 200, activity: 200, storage: 200 }, // max kept entries per noisy type
     slowResourceMs: 1000,      // resources slower than this appear under Perf
     maxDomChars: 20000,        // DOM snapshot size in the view and report
     maxPersistEntries: 300,    // entries kept across page loads when 'persist' is on
@@ -279,6 +281,55 @@ __aiFeedback.json();                              // everything, structured
   const since = () => ((performance.now() - t0) / 1000).toFixed(1);
   const at = (e) => (pageNo > 1 ? `p${e.pg || 1} ` : '') + `+${e.t}s`; // timestamp label; p2 = second page load
   const callerStack = () => (new Error().stack || '').split('\n').slice(3, 9).join('\n'); // call from inside a wrapper
+
+  /* Trusted Types-safe replacement for el.innerHTML = html.
+     DOMParser, createContextualFragment, template.innerHTML and insertAdjacentHTML are ALL Trusted Types sinks,
+     so there are only two safe routes: (1) a Trusted Types policy of our own, if the page's CSP allows creating one;
+     (2) building the DOM node by node with createElement/setAttribute/createTextNode (never a sink).
+     Route 2 uses a tiny parser that only needs to understand the markup this script generates itself. */
+  let ttPolicy;
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+  const unent = (s) => (s.indexOf('&') < 0 ? s : s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === '#') { try { return String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)); } catch { return m; } }
+    return Object.prototype.hasOwnProperty.call(ENT, e.toLowerCase()) ? ENT[e.toLowerCase()] : m;
+  }));
+  const VOID = new Set(['input', 'br', 'hr', 'img', 'meta', 'link', 'col', 'wbr']);
+  function parseInto(el, html) {
+    const stack = [el];
+    const re = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+|<)/g;
+    const attrRe = /([^\s=>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+    let m;
+    while ((m = re.exec(html))) {
+      const top = stack[stack.length - 1];
+      if (m[1]) { // closing tag: pop to the matching open element
+        const name = m[1].toLowerCase();
+        for (let i = stack.length - 1; i > 0; i--) if (stack[i].localName === name) { stack.length = i; break; }
+      } else if (m[2]) { // opening tag
+        const node = document.createElement(m[2].toLowerCase());
+        let a;
+        attrRe.lastIndex = 0;
+        while ((a = attrRe.exec(m[3] || ''))) {
+          const v = a[2] !== undefined ? a[2] : a[3] !== undefined ? a[3] : a[4] !== undefined ? a[4] : '';
+          try { node.setAttribute(a[1], unent(v)); } catch {}
+        }
+        top.appendChild(node);
+        if (!VOID.has(node.localName) && !m[4]) stack.push(node);
+      } else if (m[5] !== undefined) { // text
+        top.appendChild(document.createTextNode(unent(m[5])));
+      }
+    }
+  }
+  const setHTML = (el, html) => {
+    try {
+      if (!window.trustedTypes) { el.innerHTML = html; return; }
+      if (ttPolicy === undefined) {
+        try { ttPolicy = trustedTypes.createPolicy('ai-debug-overlay', { createHTML: (s) => s }); } catch { ttPolicy = false; }
+      }
+      if (ttPolicy) { el.innerHTML = ttPolicy.createHTML(html); return; }
+    } catch {}
+    el.replaceChildren();
+    parseInto(el, html);
+  };
 
   const redactUrl = (u) => {
     try {
@@ -1304,16 +1355,7 @@ __aiFeedback.json();                              // everything, structured
   const $ = (sel) => root.querySelector(sel);
   const TABS = [['problems', 'Problems'], ['network', 'Network'], ['console', 'Console'], ['cookies', 'Cookies'], ['storage', 'Storage'], ['realtime', 'Realtime'], ['activity', 'Activity'], ['perf', 'Perf'], ['page', 'Page'], ['compare', 'Compare']];
 
-  function build() {
-    host = document.createElement('div');
-    host.id = '__ai-debug-overlay';
-    root = host.attachShadow({ mode: 'open' });
-    const cfgHtml = SOURCES.map(([g, items]) =>
-      `<div class="grp"><b>${esc(g)}</b>` +
-      items.map(([id, label, desc]) => `<label><input type="checkbox" data-pref="${id}"><span>${esc(label)} <small>${esc(desc)}</small></span></label>`).join('') +
-      '</div>').join('');
-    root.innerHTML = `
-<style>
+  const OVERLAY_CSS = `
 :host{all:initial}*{box-sizing:border-box}[hidden]{display:none!important}
 .panel{position:fixed;right:12px;bottom:12px;width:min(660px,calc(100vw - 24px));height:min(78vh,740px);min-width:min(380px,100vw);min-height:260px;max-width:100vw;max-height:100vh;resize:both;display:flex;flex-direction:column;background:#111418;color:#e6e8eb;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1px solid #2c333b;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.55);z-index:2147483647;overflow:hidden}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #2c333b;font-weight:600;cursor:move;user-select:none;-webkit-user-select:none;touch-action:none;background:#161b21}
@@ -1354,7 +1396,29 @@ pre{white-space:pre-wrap;word-break:break-all;margin:4px 0;color:#aab3bd}
 footer{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-top:1px solid #2c333b}
 textarea{display:block;width:calc(100% - 20px);height:90px;margin:0 10px 8px;background:#0b0d10;color:#e6e8eb;border:1px solid #2c333b;border-radius:6px;font:inherit}
 textarea[hidden]{display:none}
-</style>
+`;
+
+  function build() {
+    host = document.createElement('div');
+    host.id = '__ai-debug-overlay';
+    root = host.attachShadow({ mode: 'open' });
+    // Styles: constructed stylesheet first (works under strict style-src), <style> element as a fallback.
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(OVERLAY_CSS);
+      root.adoptedStyleSheets = [sheet];
+    } catch {
+      const st = document.createElement('style');
+      st.textContent = OVERLAY_CSS;
+      root.appendChild(st);
+    }
+    const cfgHtml = SOURCES.map(([g, items]) =>
+      `<div class="grp"><b>${esc(g)}</b>` +
+      items.map(([id, label, desc]) => `<label><input type="checkbox" data-pref="${id}"><span>${esc(label)} <small>${esc(desc)}</small></span></label>`).join('') +
+      '</div>').join('');
+    const wrap = document.createElement('div');
+    root.appendChild(wrap);
+    setHTML(wrap, `
 <div class="panel" role="dialog" aria-label="Debug overlay">
   <header title="Drag to move; double-click to reset position"><span>AI Debug Overlay <span id="msg"></span></span><span class="hint">drag to move · Alt+Shift+D to close</span></header>
   <div class="stats" id="stats"></div>
@@ -1376,7 +1440,7 @@ textarea[hidden]{display:none}
     <button data-act="dlMd">Download .md</button><button data-act="dlJson">Download .json</button>
     <button data-act="clear">Clear</button><button data-act="close">Close</button>
   </footer>
-</div>`;
+</div>`);
     const doObserve = () => {
       const el = $('#obs'), n = el.value.trim() ? observe(el.value.trim()) : 0;
       say(n ? `Watching ${n} element(s)` : 'No element matches that selector');
@@ -1654,7 +1718,7 @@ textarea[hidden]{display:none}
     const s = summarize();
     const chip = (txt, cls) => `<span class="chip ${cls || ''}">${esc(txt)}</span>`;
     const cnt = (t) => entries.filter((e) => e.type === t).length;
-    $('#stats').innerHTML =
+    const statsHtml =
       chip(`${s.errors} errors`, s.errors ? 'bad' : '') +
       chip(`${s.warnings} warnings`, s.warnings ? 'warn' : '') +
       chip(`${s.failedRequests} failed / ${s.totalRequests} requests`, s.failedRequests ? 'bad' : '') +
@@ -1667,6 +1731,7 @@ textarea[hidden]{display:none}
       (prefs.ws ? chip(`${cnt('realtime')} realtime`, 'info') : '') +
       (prefs.input || prefs.nav || prefs.mutations || prefs.postMessage ? chip(`${cnt('activity')} activity`, 'info') : '') +
       (prefs.a11y && a11ySnap && a11ySnap.length ? chip(`${a11ySnap.length} a11y issues`, 'warn') : '');
+    setHTML($('#stats'), statsHtml);
     root.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     root.querySelectorAll('[data-pref]').forEach((i) => { i.checked = !!prefs[i.dataset.pref]; });
     $('#obsbar').hidden = !(tab === 'activity' && prefs.mutations);
@@ -1674,7 +1739,7 @@ textarea[hidden]{display:none}
     const views = { cookies: viewCookies, storage: viewStorage, realtime: viewRealtime, activity: viewActivity, perf: viewPerf, page: viewPage, compare: viewCompare };
     const html = (views[tab] || viewEntries)(q);
     const list = $('#list'), st = list.scrollTop;
-    list.innerHTML = html;
+    setHTML(list, html);
     list.scrollTop = st;
   }
   function render() {
@@ -1733,15 +1798,15 @@ textarea[hidden]{display:none}
     json: buildJson,
     entries: () => entries.slice(),
     summary: summarize,
-    storage: storageNow,        // current cookie / Web Storage / IndexedDB state (only the sources that are switched on)
-    refresh,                    // async: re-reads cookie attributes, IndexedDB, caches, environment; await it before report()/storage()
-    setCapture: setPref,        // setCapture('ws', true); ids: cookies, localStorage, sessionStorage, indexedDB, cache, appState, ws, postMessage, input, nav, mutations, perf, env, a11y, dom, plus 'redact'
+    storage: storageNow,
+    refresh,
+    setCapture: setPref,
     sources: () => SOURCE_IDS.filter((k) => prefs[k]),
-    mark: markBaseline,         // mark a baseline (e.g. on the login page); survives reloads/redirects. Then sign in and call compare() or report()
-    compare: compareNow,        // what changed since the baseline: URL/title, cookie + storage names, elements, signals, requests
+    mark: markBaseline,
+    compare: compareNow,
     clearBaseline,
-    watch: (name, getter) => { watches.set(String(name), getter); }, // register app state (Redux/Pinia/any object) so the human or AI can ask for it
-    observe,                    // observe('#board'): log DOM mutations under matching elements (needs the 'mutations' source)
+    watch: (name, getter) => { watches.set(String(name), getter); },
+    observe,
     clear: () => { entries.length = 0; draw(); },
     toggle,
   };
@@ -1759,6 +1824,7 @@ Adjust `CONFIG` at the top of the script instead of rewriting logic:
 - `redactKeys` / `redactHeaders`: extend with app-specific secret names (e.g. `/ssn|card|iban/i`). `redactStorageKeys` is the equivalent list for cookie, storage and state names.
 - `slowResourceMs`, `slowMs`: thresholds for the Perf tab and the slow-request chip. `pollMs`: how often cookies and Web Storage are diffed.
 - To add a source, add it to `SOURCES` (this creates the checkbox and the `?aidebug=` id), gate its listeners on `prefs.<id>`, and add a view and a report section.
+- Any new overlay markup must go through `setHTML(el, html)` (never `el.innerHTML = ...`, `DOMParser`, `insertAdjacentHTML` or `createContextualFragment`), and any new styles belong in `OVERLAY_CSS`, so the overlay keeps working on Trusted Types and strict-CSP pages. The fallback parser only understands simple generated markup: tags, quoted attributes and escaped text, no `<style>`/`<script>` or comments with tricky content.
 
 Other request layers (axios, ky, SWR, React Query, Apollo) all sit on top of `fetch` or `XMLHttpRequest`, so they are captured with no extra work. Storage libraries (js-cookie, localforage, idb, Dexie, zustand/redux persist) sit on `document.cookie`, `localStorage` or `IDBObjectStore`, so they are captured too. Socket.io and similar libraries run over `WebSocket`, so their frames appear under Realtime.
 
