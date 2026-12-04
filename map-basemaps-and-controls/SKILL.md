@@ -13,6 +13,7 @@ Use this skill for any browser map app. Examples use Leaflet; the rules apply eq
 - Every tile request tells the tile provider which area the user is viewing. Treat that as a disclosure (see the `local-data-storage-and-privacy` skill). Never put user data in tile URLs.
 - Every basemap needs correct attribution, visible on the map at all times.
 - Verify tile URLs before relying on them. Services move, change zoom limits or add keys. The app must detect failing tiles and tell the user (section 2.6).
+- Decide how the app will be opened before choosing a default basemap. The OpenStreetMap Foundation tile servers refuse requests that carry no `Referer` header, and a page opened from disk (`file://`) sends none. A map that works when hosted can show a "blocked" image when the same file is double-clicked (section 2.2a).
 - Keep all basemap definitions in one data table (key, name, group, icon, URL, attribution, zoom limits). The UI is generated from the table, so adding a layer is a one-line change.
 
 ## 2. Basemaps
@@ -38,7 +39,7 @@ Tile order differs: standard XYZ is `{z}/{x}/{y}`; ArcGIS REST services are `{z}
 
 | Group | Name | URL template | Max zoom | Notes |
 |---|---|---|---|---|
-| Standard | OpenStreetMap | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | 19 | Community service. Light use only, no bulk download or prefetch, must identify the app via Referer. Use a commercial provider for heavy use. |
+| Standard | OpenStreetMap | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | 19 | Community service. Light use only, no bulk download or prefetch. **Every tile request must carry a `Referer`**: requests without one (pages opened from `file://`, or a `no-referrer` / `same-origin` referrer policy) get a 403 image. See section 2.2a. Use a commercial provider for heavy use. |
 | Standard | OSM Humanitarian | `https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png` (a,b,c) | 19 | Same fair-use rules. |
 | Standard | Esri World Street Map | `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}` | 19 | Attribution "© Esri". |
 | Satellite | Esri World Imagery | `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}` | 19 | Good default satellite layer. Detail varies by region. |
@@ -55,6 +56,24 @@ Tile order differs: standard XYZ is `{z}/{x}/{y}`; ArcGIS REST services are `{z}
 | Artistic | Esri National Geographic | `https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}` | 16 | |
 
 Keyed providers (MapTiler, Stadia, Mapbox, Thunderforest and similar) put an API key in the URL. Keep the key in one config constant, restrict it to the app's domain in the provider dashboard, and remember it is not secret once shipped to a browser.
+
+### 2.2a Referer rules for OpenStreetMap tile servers
+
+The OpenStreetMap Foundation's tile servers (`tile.openstreetmap.org` and its `a`/`b`/`c`/other host variants) enforce the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) per request. One of its checks is that a `Referer` header is present. When it is missing the server answers 403 and the body is an image saying so, which is what the user sees in the map. Sources: the [OSM wiki Referer page](https://wiki.openstreetmap.org/wiki/Referer) and a [forum thread on local files](https://community.openstreetmap.org/t/error-403-when-using-local-files-referer-missing-can-i-use-user-agent-and-what-should-it-contain/142447).
+
+When the Referer is missing:
+
+- The page is opened from disk (`file://`). Browsers send no Referer from there, so OSM tiles fail even though the identical page works once hosted. A `<meta name="referrer">` tag reportedly does not fix this for a single local file (it helps when the page is served).
+- The page or its server sets a referrer policy of `no-referrer` or `same-origin`. Compliant policies are `strict-origin-when-cross-origin` (the browser default), `origin` and `no-referrer-when-downgrade`.
+- A privacy extension or anti-tracking setting strips the header. The user can add an exception for `tile.openstreetmap.org`.
+
+What the app should do:
+
+1. **Serve it over http(s).** Host the page (GitHub Pages, any static host) or, for local work, run a static server in the folder (`python3 -m http.server`) and open `http://localhost:8000`. Tell the user this when delivering a single HTML file; do not say "just double-click it" for a map that defaults to an OSM-run layer.
+2. **Set the policy on the tile layer.** In Leaflet: `L.tileLayer(url, { referrerPolicy: 'strict-origin-when-cross-origin', ... })`. Per the OSM wiki, current Leaflet releases set a compliant policy themselves and older ones need this option; versions before 1.8.0 should be upgraded first. Pin a Leaflet version that you have checked.
+3. **Libraries that fetch tiles with `fetch`/XHR** (OpenLayers, MapLibre) can add an `X-Requested-With` header naming the app when a Referer cannot be sent. Plain `<img>` tiles (Leaflet) cannot.
+4. **Handle `file://` explicitly.** If `location.protocol === 'file:'`, either default to a provider you have tested from a local file or show a one-time notice that OpenStreetMap tiles need the page to be served over http(s). Do not assume other providers behave the same from `file://`; test each one.
+5. **Test the real failure.** In DevTools, request one tile with `referrerPolicy: 'no-referrer'` and confirm it returns 403, then request it from the served page and confirm 200. `fetch` exposes the status code; an `<img>` tile does not.
 
 ### 2.3 Regional and government sources
 
@@ -92,6 +111,11 @@ L.tileLayer.wms(url, { layers: 'LayerName', version: '1.3.0', format: 'image/png
 ### 2.6 Failure detection
 
 Count `tileload` and `tileerror` events per layer. If, say, four errors occur and no tile has ever loaded, show one toast: "<name>: no tiles came back. Check your connection or zoom level." Mark layers whose URL could not be verified as `unverified` and mention that in the toast. Never fail silently with a blank map.
+
+Error events alone miss the OpenStreetMap Referer block (section 2.2a). The 403 response is itself an image, so a browser may report it as a loaded tile and `tileload` fires while the map shows "blocked" pictures. Add two checks for OSM-run layers:
+
+- Before the first tile request, if `location.protocol === 'file:'` show: "OpenStreetMap tiles need this page to be served over http(s). Host it or run a local server, or pick another map."
+- Once per layer, `fetch` one visible tile URL and read `response.status`. On 403 show: "<name>: the tile server refused the request (a Referer is required). Serve the page over https or pick another map." Skip the probe if the fetch itself fails, and do not repeat it on every tile.
 
 ### 2.7 Caching
 
@@ -215,12 +239,14 @@ Each removal drops one member of the globally closest pair, so the result stays 
 - Is any network search allowed, or must the app be fully offline apart from tiles?
 - Expected maximum counts of markers, paths and vertices?
 - Is clustering acceptable, or must every point stay individually visible?
+- How will the app be opened: hosted over https, a local server, or a single HTML file opened from disk? (This decides whether OpenStreetMap tiles can be the default; see section 2.2a.)
 
 ## 6. Acceptance checklist
 
 - [ ] Every basemap shows attribution; ArcGIS layers use `{z}/{y}/{x}`.
 - [ ] Zooming past a service's native zoom overzooms instead of going blank.
 - [ ] A dead tile URL produces a visible message.
+- [ ] OpenStreetMap layers send a compliant `Referer` (served over http(s), referrer policy not `no-referrer` or `same-origin`), and opening the page from `file://` shows a clear notice instead of "blocked" tiles.
 - [ ] Minimap can be closed and restored, never clusters, never exceeds its point cap, and ignores hidden or archived items.
 - [ ] Panel resizes never leave the map with a wrong size.
 - [ ] 20,000 markers and 100 paths of 200 vertices pan smoothly with culling on.
