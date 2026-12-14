@@ -1,6 +1,6 @@
 ---
 name: app-shell-layout
-description: Use when designing or changing the overall layout of a desktop-style web app with a map or canvas: header, icon rail, resizable side panel, docked properties panel, bottom panel, status bar, toasts and dialogs. Says what content belongs in each region, how each region resizes and collapses, and how the layout adapts to tablets and phones.
+description: Use when designing or changing the overall layout of a desktop-style web app with a map or canvas: header, icon rail with hover labels, resizable side panel, docked properties panel, bottom panel, status bar, toasts and dialogs. Says what content belongs in each region, how each region resizes and collapses, how the rail reveals names on hover, and how the layout adapts to tablets and phones.
 ---
 
 # App shell layout
@@ -31,7 +31,7 @@ Flex layout: body is a column (header, workspace, status bar); the workspace is 
 | Region | Contains | Never contains |
 |---|---|---|
 | **Header** | Brand, global search (icon that expands), command palette button, properties-panel toggle, locate-me, undo / redo / history dropdown | Tools that act on the canvas, section navigation |
-| **Rail** | One icon per section (Places/Items, Draw, Links/Analysis, Terrain/Data, Layers, Settings last, pinned bottom). Tooltips and `aria-label`. Active marker. Clicking the active icon collapses the side panel. Hide icons for sections that have nothing to show | Text labels, actions |
+| **Rail** | One icon per section (Places/Items, Draw, Links/Analysis, Terrain/Data, Layers, Settings last, pinned bottom). Each button has a name that slides out on hover or keyboard focus (section 2a) and an `aria-label`. Active marker. Clicking the active icon collapses the side panel. Hide icons for sections that have nothing to show | Permanent text labels, actions |
 | **Side panel** | The browsable content of the active section: lists, trees, archive, search results, layer pickers, settings | Properties of the selected item |
 | **Properties panel (docked right)** | Edit form for the selected item: tabs Properties / Style / Geometry, live-saving fields, a "Saved" pill, destructive actions in its footer | Navigation |
 | **Main area** | The map or canvas, plus its overlay controls | Lists |
@@ -42,6 +42,19 @@ Flex layout: body is a column (header, workspace, status bar); the workspace is 
 | **Dialogs** | Creating an item, import, export, confirmation of destructive actions, error details | Anything that should stay open while working |
 
 Other surfaces: context menu (right-click and the `⋯` button, grouped: open, tools, organise, clipboard, export, destructive last), command palette (`Ctrl/Cmd+K`), drop overlay ("Drop to import"), full-screen import dialog, busy overlay with spinner and label for long jobs, plain loading screen until stored data is restored.
+
+### 2a. Rail hover label
+
+The rail stays 58 px wide at all times. Its buttons show only icons until one is hovered or keyboard-focused; then that one button grows to the right and reveals its name, floating over the side panel. The icon never moves.
+
+- **Markup:** each rail button is `<button class="ib" data-s="…" aria-label="Name"><svg/><span class="nm">Name</span></button>`. Build the buttons once and update `aria-current` in place afterwards; do not rebuild them on every click, or the open label and keyboard focus are lost.
+- **Layout:** the rail uses `align-items: flex-start` with 8 px left padding (not `center`), so a widening button grows rightward and the icon stays put. Buttons are 42 x 42 px, `display: inline-flex`, `white-space: nowrap`, with 11 px side margins on the icon (18 px) so it sits centred before expansion. Give them a 1 px transparent border so the expanded border does not shift the icon.
+- **Expanded state:** the class `.ext` sets `width: auto`, `z-index: 5`, the surface background, `--border` border and a soft shadow (`0 2px 10px rgba(0,0,0,.28)`), and shows `.nm` (`padding-right: 14px`, weight 500). The active section keeps its accent colour. Do not animate the width.
+- **Stacking:** the rail is `position: relative; z-index: 6` so the expanded button overlays the side panel and never pushes it.
+- **Triggers:** `pointerover` (ignore `pointerType === 'touch'`) and `focusin` when the element matches `:focus-visible`, so a mouse click does not leave a label stuck open. Use delegated listeners on the rail.
+- **Leaving:** on `pointerout` (when the pointer has left the button) and on `focusout`, remove `.ext` after a 90 ms delay. Entering another button within that time cancels the delay and removes `.ext` from the previous one, so moving down the rail does not flicker.
+- **Phones (≤ 700 px):** the rail is a bottom tab bar, so the effect is disabled: `.nm` stays `display: none`, and the JS does nothing. Use `align-items: center` in the tab bar.
+- **No `title` attribute** on rail buttons; the revealed name replaces the browser tooltip.
 
 ### Side panel anatomy (top to bottom)
 
@@ -77,7 +90,7 @@ Handle requirements for all three:
 | Width | Behaviour |
 |---|---|
 | ≤ 900 px | Properties panel becomes a full-width overlay with a close button and closes when the user taps outside. Minimap hidden. Side panel keeps its width. |
-| ≤ 700 px | Rail becomes a bottom tab bar (56 px). Side panel becomes a bottom sheet (46 vh, full width, no resize handle) above the tab bar. Header search expands to a full-width overlay. Tool tooltips off. Status bar keeps only the coordinates and progress. Tool column wraps. |
+| ≤ 700 px | Rail becomes a bottom tab bar (56 px) with no hover labels. Side panel becomes a bottom sheet (46 vh, full width, no resize handle) above the tab bar. Header search expands to a full-width overlay. Tool tooltips off. Status bar keeps only the coordinates and progress. Tool column wraps. |
 | `(pointer: coarse)` | Every interactive control at least 44 x 44 px. |
 
 ## 5. Theming and accessibility
@@ -85,6 +98,7 @@ Handle requirements for all three:
 - All colours are CSS variables on `:root` (surface, surface-soft, text levels, accent, border, danger, focus ring). Provide light, dark and system modes; set `data-theme` from a tiny inline script in `<head>` before first paint; add `<meta name="color-scheme">` and update `theme-color`.
 - Never rely on colour alone: status chips carry an icon and text (for example ✓ Clear, ✕ Blocked).
 - Visible `:focus-visible` outlines (2 px accent) on everything interactive; menus are `role="menu"` with arrow-key navigation, type-ahead and focus return on close.
+- Rail names are reachable by keyboard focus as well as hover, and every rail button has an `aria-label` even when its name is hidden.
 - Respect `prefers-reduced-motion` (collapse transitions to near zero).
 - Minimum text size about 10.5 px; use tabular numerals for readouts.
 - Dialogs trap focus, close on Escape, and return focus.
@@ -96,6 +110,7 @@ When there is no data, the side panel shows a short welcome with a three-step ch
 ## 7. Acceptance checklist
 
 - [ ] Each feature sits in the region named in the table in section 2.
+- [ ] Hovering or keyboard-focusing a rail icon grows that button rightward to show its name over the side panel, without moving the icon, without flicker between buttons, and with no label on touch or at ≤ 700 px.
 - [ ] All three resize handles work with mouse, touch and keyboard, persist, clamp, and re-measure the map.
 - [ ] Opening the properties panel never covers the map controls.
 - [ ] At 900 px and 700 px the layout adapts as described.

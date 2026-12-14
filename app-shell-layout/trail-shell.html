@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ridgeline – trail planner shell</title>
+<meta name="claude:search" content="A desktop-style trail planning app demo showing a fixed app shell: header, icon rail, resizable side panel, docked properties panel, elevation bottom panel and status bar over a topographic map. Resizes by mouse, touch or keyboard, adapts to tablet and phone, and has light, dark and system themes. Also known as a map editor layout or GIS app shell example.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+(function(){try{var t=localStorage.getItem('rl-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}})();
+</script>
+<style>
+:root{--bg:#eef1ec;--surface:#fbfcfa;--soft:#e4e9e2;--text:#1d2a26;--text2:#53635d;--text3:#7d8a84;--accent:#1d6f7a;--accent-ink:#fff;--border:#cdd6cf;--danger:#b3341f;--focus:#1d6f7a;--map:#dfe7da;--contour:#b9c7b4;--water:#a9cfd6;
+--side-w:320px;--inspector-w:380px;--bottom-h:240px;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#131a18;--surface:#1a2320;--soft:#232e2a;--text:#e6ede9;--text2:#a5b3ad;--text3:#7d8c85;--accent:#59b9c6;--accent-ink:#0c1c1f;--border:#33423c;--danger:#ff8a73;--focus:#59b9c6;--map:#1d2823;--contour:#2c3b34;--water:#1f4249}}
+:root[data-theme="dark"]{--bg:#131a18;--surface:#1a2320;--soft:#232e2a;--text:#e6ede9;--text2:#a5b3ad;--text3:#7d8c85;--accent:#59b9c6;--accent-ink:#0c1c1f;--border:#33423c;--danger:#ff8a73;--focus:#59b9c6;--map:#1d2823;--contour:#2c3b34;--water:#1f4249}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--text);font:400 13px/1.4 "Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+:root{padding-top:var(--safe-t)}
+body{display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+button{background:none;border:0;cursor:pointer;border-radius:6px}
+.ib{width:32px;height:32px;display:inline-grid;place-items:center;color:var(--text2)}
+.ib:hover{background:var(--soft);color:var(--text)}
+.ib svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+header{height:56px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+.brand{font-weight:600;font-size:15px;letter-spacing:.01em;margin-right:auto;display:flex;align-items:center;gap:8px}
+.brand i{width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--accent);display:inline-block}
+.sep{width:1px;height:20px;background:var(--border);margin:0 4px}
+#hsearch{width:32px;height:32px;border:0;border-radius:6px;padding:0 0 0 32px;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8a84' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") 7px center/18px no-repeat;transition:width .28s}
+#hsearch:focus,#hsearch:not(:placeholder-shown){width:200px;background-color:var(--soft);padding-right:8px;outline-offset:1px}
+.workspace{flex:1;display:flex;min-height:0}
+nav.rail{width:58px;flex:none;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px 0 8px 8px;position:relative;z-index:6}
+nav.rail .ib{width:42px;height:42px;position:relative;flex:none;display:inline-flex;align-items:center;justify-content:flex-start;padding:0;border:1px solid transparent;white-space:nowrap}
+nav.rail .ib svg{flex:none;margin:0 11px;pointer-events:none}
+nav.rail .nm{display:none;padding-right:14px;font-weight:500;pointer-events:none}
+/* hovered or focused: only the button grows to the right, over the side panel; the icon does not move */
+nav.rail .ib.ext{width:auto;z-index:5;background:var(--surface);color:var(--text);border-color:var(--border);box-shadow:0 2px 10px rgba(0,0,0,.28)}
+nav.rail .ib.ext[aria-current="true"]{color:var(--accent)}
+nav.rail .ib.ext .nm{display:inline}
+nav.rail .ib[aria-current="true"]{color:var(--accent);background:var(--soft)}
+nav.rail .ib[aria-current="true"]::before{content:"";position:absolute;left:-8px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+nav.rail .last{margin-top:auto}
+.side{width:var(--side-w);flex:none;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;position:relative;transition:width .28s}
+.side.closed{width:0;border-right:0}
+.side>.inner{width:var(--side-w);min-width:220px;display:flex;flex-direction:column;height:100%}
+.dragging *{transition:none!important}
+.sh{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.sh h2{font-size:14px;margin:0;font-weight:600;margin-right:auto}
+.badge{background:var(--soft);border-radius:10px;padding:0 7px;font-size:11px;color:var(--text2)}
+.sb{flex:1;overflow:auto;padding:6px}
+.row{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:6px;cursor:pointer;width:100%;text-align:left}
+.row:hover{background:var(--soft)}
+.row[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 var(--accent)}
+.row .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.row .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .ct{color:var(--text3);font-size:11px}
+.chip{font-size:10.5px;border:1px solid var(--border);border-radius:10px;padding:0 6px;color:var(--text2)}
+.sf{border-top:1px solid var(--border);padding:8px 12px;color:var(--text2);font-size:12px}
+.welcome{padding:10px;color:var(--text2)}
+.welcome h3{margin:0 0 6px;font-size:13px;color:var(--text)}
+.welcome ol{padding-left:18px;margin:8px 0}
+.welcome li{margin:6px 0}
+.btn{background:var(--accent);color:var(--accent-ink);padding:6px 12px;font-weight:500;border-radius:6px}
+.btn.ghost{background:var(--soft);color:var(--text)}
+.btn.danger{background:transparent;color:var(--danger);border:1px solid var(--danger)}
+.handle{flex:none;position:relative;background:transparent;z-index:5;touch-action:none}
+.handle:hover,.handle.on,.handle:focus-visible{background:color-mix(in srgb,var(--accent) 45%,transparent)}
+.handle.v{width:8px;margin:0 -4px;cursor:ew-resize}
+.handle.h{height:12px;cursor:ns-resize;display:grid;place-items:center}
+.handle.h::after{content:"";width:36px;height:3px;border-radius:2px;background:var(--border)}
+.handle.snap{outline:2px solid var(--accent)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.mapwrap{flex:1;position:relative;min-height:0;background:var(--map);overflow:hidden}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+#map .contour{fill:none;stroke:var(--contour);stroke-width:1.2}
+#map .water{fill:var(--water);stroke:none}
+#map .trail{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;cursor:pointer}
+#map .trail.sel{stroke-width:7}
+#map .hit{fill:none;stroke:transparent;stroke-width:22;cursor:pointer}
+.tools{position:absolute;top:12px;left:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:2px}
+.tools hr{width:20px;border:0;border-top:1px solid var(--border);margin:3px auto}
+.tools .ib[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:var(--accent);color:var(--accent-ink);padding:6px 14px;border-radius:16px;font-weight:500;display:none;white-space:nowrap}
+.banner.on{display:block}
+.mini{position:absolute;left:12px;bottom:12px;width:120px;height:76px;background:var(--surface);border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.mini svg{width:100%;height:100%}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.bottom{height:var(--bottom-h);flex:none;background:var(--surface);border-top:1px solid var(--border);display:flex;flex-direction:column;transition:height .28s;min-height:0}
+.bottom.closed{height:0;border:0;overflow:hidden}
+.bottom .bh{display:flex;align-items:center;gap:8px;padding:2px 12px 6px;color:var(--text2)}
+.bottom .bh b{color:var(--text);font-weight:600;margin-right:auto}
+#chart{flex:1;min-height:0;position:relative}
+#chart svg{position:absolute;inset:0;width:100%;height:100%}
+.props{width:0;flex:none;background:var(--surface);border-left:1px solid var(--border);display:flex;overflow:hidden;transition:width .28s}
+.props.open{width:var(--inspector-w)}
+.props>.inner{width:var(--inspector-w);min-width:320px;display:flex;flex-direction:column;height:100%}
+.tabs{display:flex;border-bottom:1px solid var(--border);padding:0 8px}
+.tabs button{padding:10px 12px;border-radius:0;color:var(--text2);border-bottom:2px solid transparent}
+.tabs button[aria-selected="true"]{color:var(--text);border-color:var(--accent)}
+.pb{flex:1;overflow:auto;padding:14px}
+.pb label{display:block;margin:0 0 12px;color:var(--text2);font-size:12px}
+.pb input[type=text],.pb select{display:block;width:100%;margin-top:4px;padding:7px 8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text)}
+.sw{display:flex;gap:8px;margin-top:6px}
+.sw button{width:28px;height:28px;border-radius:50%;border:2px solid transparent}
+.sw button[aria-pressed="true"]{border-color:var(--text)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+dt{color:var(--text2)}dd{margin:0;text-align:right}
+.pill{margin-left:auto;font-size:11px;padding:1px 8px;border-radius:10px;background:var(--soft);color:var(--text2);opacity:0;transition:opacity .2s}
+.pill.on{opacity:1}
+.pf{border-top:1px solid var(--border);padding:10px 14px;display:flex;gap:8px;align-items:center}
+.empty{color:var(--text2);padding:20px}
+footer{height:28px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--surface);border-top:1px solid var(--border);color:var(--text2);font-size:11px;white-space:nowrap;overflow:hidden}
+footer .sp{margin-left:auto}
+footer .ok{color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:calc(40px + var(--safe-b));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:8px;display:none;gap:12px;align-items:center;z-index:30}
+#toast.on{display:flex}
+#toast button{color:var(--bg);text-decoration:underline;padding:0 4px}
+dialog{border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);max-width:360px}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog menu{display:flex;gap:8px;justify-content:flex-end;padding:0;margin:16px 0 0}
+#cmd input{width:100%;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text)}
+#cmd .row{margin-top:4px}
+.seg{display:flex;gap:4px;margin-top:6px}
+.seg button{flex:1;padding:6px;background:var(--soft)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+@media (max-width:900px){
+.mini{display:none}
+.props{position:fixed;right:0;top:calc(56px + var(--safe-t));bottom:28px;z-index:20;width:0}
+.props.open{width:100%}
+.props>.inner{width:100%}
+.props .close{display:inline-grid!important}
+.phandle{display:none}
+}
+@media (max-width:700px){
+nav.rail{position:fixed;left:0;right:0;bottom:0;width:auto;height:calc(56px + var(--safe-b));flex-direction:row;align-items:center;justify-content:space-around;padding:0 0 var(--safe-b);border-right:0;border-top:1px solid var(--border);z-index:15}
+nav.rail .last{margin-top:0}
+nav.rail .nm{display:none!important}
+nav.rail .ib[aria-current="true"]::before{left:10px;right:10px;top:-1px;bottom:auto;width:auto;height:3px}
+.side{position:fixed;left:0;right:0;bottom:calc(56px + var(--safe-b));width:100%!important;height:46vh;z-index:12;border-top:1px solid var(--border);transition:transform .28s}
+.side.closed{transform:translateY(120%);width:100%!important;height:46vh}
+.side>.inner{width:100%}
+.sphandle{display:none}
+footer{margin-bottom:calc(56px + var(--safe-b))}
+footer .opt{display:none}
+.tools{flex-direction:row;flex-wrap:wrap;max-width:calc(100% - 24px)}
+.tools hr{display:none}
+.row{height:44px}
+#hsearch:focus,#hsearch:not(:placeholder-shown){position:fixed;left:8px;right:8px;top:calc(8px + var(--safe-t));width:auto;z-index:40;height:40px}
+.props{bottom:calc(28px + 56px + var(--safe-b))}
+#toast{bottom:calc(100px + var(--safe-b))}
+}
+@media (pointer:coarse){.ib,.btn,.tabs button,.seg button{min-width:44px;min-height:44px}.row{height:44px}nav.rail .ib{width:44px}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i></i>Ridgeline</div>
+  <input id="hsearch" type="search" placeholder="Search trails" aria-label="Search trails" autocomplete="off">
+  <button class="ib" id="cmdbtn" aria-label="Command palette" title="Commands (Ctrl/Cmd+K)"><svg viewBox="0 0 24 24"><path d="m5 8 4 4-4 4M12 17h7"/></svg></button>
+  <button class="ib" id="inspbtn" aria-label="Toggle properties panel" title="Properties"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+  <button class="ib" id="locate" aria-label="Locate me" title="Locate me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  <span class="sep"></span>
+  <button class="ib" id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="ib" id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+</header>
+
+<div class="workspace">
+  <nav class="rail" aria-label="Sections" id="rail"></nav>
+
+  <aside class="side" id="side" aria-label="Side panel"><div class="inner" id="sideinner"></div></aside>
+  <div class="handle v sphandle" id="h-side" role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0"></div>
+
+  <div class="main" id="main">
+    <div class="mapwrap" id="mapwrap">
+      <svg id="map" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" aria-label="Map of the Ridgeline area"></svg>
+      <div class="tools" role="toolbar" aria-label="Map tools" id="tools"></div>
+      <div class="banner" id="banner" role="status">Click the map to add points · Esc to finish</div>
+      <div class="mini" aria-hidden="true"><svg viewBox="0 0 1000 600" id="minimap"></svg></div>
+      <div class="zoom"><button class="ib" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button></div>
+    </div>
+    <div class="handle h" id="h-bottom" role="separator" aria-orientation="horizontal" aria-label="Resize elevation panel" tabindex="0"></div>
+    <section class="bottom" id="bottom" aria-label="Elevation profile">
+      <div class="bh"><b id="btitle">Elevation profile</b><span id="bsub"></span></div>
+      <div id="chart"></div>
+    </section>
+  </div>
+
+  <div class="handle v phandle" id="h-props" role="separator" aria-orientation="vertical" aria-label="Resize properties panel" tabindex="0"></div>
+  <aside class="props" id="props" aria-label="Properties"><div class="inner" id="propsinner"></div></aside>
+</div>
+
+<footer>
+  <span id="coords">Hover the map</span><span id="elev" class="opt">Elev –</span><span id="zl" class="opt">Zoom 1.0×</span>
+  <span class="sp"></span><span class="ok opt">✓ Saved locally</span><span class="opt">Build demo-2026-12-14</span>
+</footer>
+<div id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+<dialog id="cmd" aria-label="Command palette"><input id="cmdin" placeholder="Type a command" aria-label="Command"><div id="cmdlist"></div></dialog>
+
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s)};
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+var IC={
+places:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+draw:'<path d="M4 20l1-4L16 5l3 3L8 19l-4 1ZM14 7l3 3"/>',
+layers:'<path d="m12 3 9 5-9 5-9-5 9-5ZM3 13l9 5 9-5"/>',
+settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+pin:'<path d="M12 21v-7M8 3h8l-1 7H9L8 3Z"/>',ruler:'<path d="m3 17 14-14 4 4L7 21l-4-4Zm5-6 2 2m1-5 2 2"/>',
+chart:'<path d="M3 20h18M5 16l4-5 4 3 6-8"/>',imp:'<path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/>',
+close:'<path d="M6 6l12 12M18 6 6 18"/>',dots:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+sort:'<path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/>'};
+function ic(n){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+IC[n]+'</svg>'}
+
+/* ---------- data ---------- */
+var COL=['#1d6f7a','#c2571a','#7a4fa3','#4c8c2b'];
+function prof(seed,n){var a=[],e=900+seed*60;for(var i=0;i<n;i++){e+=Math.sin(i*.35+seed)*18+Math.cos(i*.13+seed*2)*12+(i<n/2?4:-3);a.push(Math.round(e))}return a}
+var trails=[
+{id:1,name:'Kestrel Ridge loop',color:0,km:11.4,pts:[[140,430],[240,350],[330,380],[430,270],[560,240],[650,310],[560,400],[420,440],[300,470],[140,430]],type:'Loop',prof:prof(1,60)},
+{id:2,name:'Mill Creek out-and-back',color:1,km:6.2,pts:[[620,500],[700,430],[760,360],[850,320],[910,230]],type:'Out and back',prof:prof(2,60)},
+{id:3,name:'Saddle to summit',color:2,km:8.9,pts:[[330,120],[420,170],[520,150],[620,110],[720,150],[800,110]],type:'Point to point',prof:prof(3,60)}];
+var sel=null,section='places',pend=null,hist=[],redo=[];
+var theme=ls('rl-theme')||'system',zoom=1,drawing=false;
+function trail(id){return trails.filter(function(t){return t.id===id})[0]}
+
+/* ---------- map ---------- */
+function drawMap(){
+ var s='<path class="water" d="M620 560c60-30 140-10 200-40s120-10 180-40v120H620Z"/>';
+ for(var i=0;i<9;i++){var r=40+i*34;s+='<ellipse class="contour" cx="'+(450+i*8)+'" cy="'+(300-i*6)+'" rx="'+(r*2.3)+'" ry="'+r+'" transform="rotate(-8 500 300)"/>'}
+ for(var j=0;j<5;j++){s+='<ellipse class="contour" cx="'+(800-j*4)+'" cy="'+(140)+'" rx="'+(30+j*26)+'" ry="'+(18+j*16)+'"/>'}
+ trails.forEach(function(t){var d='M'+t.pts.map(function(p){return p.join(' ')}).join('L');
+  s+='<g data-id="'+t.id+'"><path class="hit" d="'+d+'"/><path class="trail'+(sel===t.id?' sel':'')+'" stroke="'+COL[t.color]+'" d="'+d+'"/></g>'});
+ if(pend&&pend.length)s+='<polyline class="trail" stroke="'+COL[0]+'" stroke-dasharray="6 6" points="'+pend.map(function(p){return p.join(',')}).join(' ')+'"/>';
+ $('#map').innerHTML=s;$('#minimap').innerHTML=s;
+}
+$('#map').addEventListener('click',function(e){
+ var g=e.target.closest('g[data-id]');
+ if(drawing){var pt=svgPt(e);pend.push([Math.round(pt.x),Math.round(pt.y)]);drawMap();return}
+ if(g)select(+g.dataset.id);
+});
+function svgPt(e){var m=$('#map'),p=m.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(m.getScreenCTM().inverse())}
+$('#map').addEventListener('pointermove',function(e){var p=svgPt(e);$('#coords').textContent='37.'+(8200+Math.round(p.y*3))+'°S  145.'+(1000+Math.round(p.x*3))+'°E';$('#elev').textContent='Elev '+(1180-Math.round(p.y*.9))+' m'});
+function setZoom(z){zoom=Math.max(.6,Math.min(2.4,z));$('#map').style.transform='scale('+zoom+')';$('#zl').textContent='Zoom '+zoom.toFixed(1)+'×'}
+$('#zin').onclick=function(){setZoom(zoom+.2)};$('#zout').onclick=function(){setZoom(zoom-.2)};
+$('#map').style.transition='transform .2s';
+
+/* ---------- tools ---------- */
+function renderTools(){
+ var b=[['draw','Draw trail','draw'],['pin','Add waypoint','pin'],'-',['ruler','Measure distance','ruler'],['chart','Profile selection','chart'],'-',['imp','Import GPX','imp']];
+ $('#tools').innerHTML=b.map(function(x){return x==='-'?'<hr>':'<button class="ib" data-t="'+x[0]+'" aria-label="'+x[1]+'" title="'+x[1]+'"'+(x[0]==='draw'?' aria-pressed="'+drawing+'"':'')+'>'+ic(x[2])+'</button>'}).join('');
+}
+$('#tools').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var t=b.dataset.t;
+ if(t==='draw')startDraw();else if(t==='chart')toggleBottom();else toast(b.getAttribute('aria-label')+' is a demo tool')});
+function startDraw(){drawing=true;pend=[];$('#banner').classList.add('on');renderTools()}
+function endDraw(){if(!drawing)return;drawing=false;$('#banner').classList.remove('on');
+ if(pend.length>1){var id=Date.now();snap();trails.push({id:id,name:'New trail '+trails.length,color:3,km:+(pend.length*1.7).toFixed(1),pts:pend,type:'Point to point',prof:prof(trails.length+4,60)});toast('Trail added','Undo',undo);select(id)}
+ pend=null;renderTools();drawMap();renderSide()}
+function snap(){hist.push(JSON.stringify(trails));redo=[]}
+function undo(){if(!hist.length)return toast('Nothing to undo');redo.push(JSON.stringify(trails));trails=JSON.parse(hist.pop());if(!trail(sel))sel=null;all()}
+function redoF(){if(!redo.length)return toast('Nothing to redo');hist.push(JSON.stringify(trails));trails=JSON.parse(redo.pop());if(!trail(sel))sel=null;all()}
+$('#undo').onclick=undo;$('#redo').onclick=redoF;
+$('#locate').onclick=function(){toast('Location is off in this demo')};
+
+/* ---------- rail + side ---------- */
+var SECT=[['places','Places'],['draw','Draw'],['layers','Layers'],['settings','Settings']];
+function renderRail(){
+ var r=$('#rail');
+ if(!r.children.length)r.innerHTML=SECT.map(function(s){return '<button class="ib'+(s[0]==='settings'?' last':'')+'" data-s="'+s[0]+'" aria-label="'+s[1]+'">'+ic(s[0])+'<span class="nm">'+s[1]+'</span></button>'}).join('');
+ var open=!$('#side').classList.contains('closed');
+ [].forEach.call(r.children,function(b){b.setAttribute('aria-current',String(section===b.dataset.s&&open))});
+}
+$('#rail').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var s=b.dataset.s,side=$('#side');
+ if(s===section&&!side.classList.contains('closed'))side.classList.add('closed');else{section=s;side.classList.remove('closed')}
+ renderRail();renderSide();after()});
+/* Rail hover or keyboard focus: the button grows to show its name. A short delay on leave stops flicker between buttons. */
+(function(){var cur=null,timer=0,rail=$('#rail');
+ function phone(){return matchMedia('(max-width:700px)').matches}
+ function open(b){if(phone())return;clearTimeout(timer);if(cur&&cur!==b)cur.classList.remove('ext');cur=b;b.classList.add('ext')}
+ function close(b){timer=setTimeout(function(){b.classList.remove('ext');if(cur===b)cur=null},90)}
+ rail.addEventListener('pointerover',function(e){if(e.pointerType==='touch')return;var b=e.target.closest('.ib');if(b)open(b)});
+ rail.addEventListener('pointerout',function(e){var b=e.target.closest('.ib');if(b&&!b.contains(e.relatedTarget))close(b)});
+ rail.addEventListener('focusin',function(e){var b=e.target.closest('.ib');if(b&&b.matches(':focus-visible'))open(b)});
+ rail.addEventListener('focusout',function(e){var b=e.target.closest('.ib');if(b)close(b)});
+})();
+function renderSide(){
+ var h='',el=$('#sideinner'),q=$('#hsearch').value.toLowerCase();
+ if(section==='places'){
+  var list=trails.filter(function(t){return t.name.toLowerCase().indexOf(q)>-1});
+  h='<div class="sh"><h2>Trails</h2><span class="badge" title="'+trails.length+' trails">'+list.length+'</span><button class="ib" aria-label="Sort" title="Sort">'+ic('sort')+'</button></div><div class="sb" role="listbox" aria-label="Trails">';
+  if(!trails.length)h+='<div class="welcome"><h3>Plan your first route</h3><ol><li>Pick the Draw tool in the tool column.</li><li>Click the map to add points, then press Esc.</li><li>Open the elevation profile below.</li></ol><button class="btn" id="wdraw">Draw a trail</button><p>Tip: press Ctrl/Cmd+K to run any command.</p></div>';
+  list.forEach(function(t){h+='<button class="row" role="option" data-id="'+t.id+'" aria-selected="'+(sel===t.id)+'"><span class="dot" style="background:'+COL[t.color]+'"></span><span class="nm">'+esc(t.name)+'</span><span class="chip">'+t.type+'</span><span class="ct">'+t.km+' km</span></button>'});
+  h+='</div><div class="sf">Arrow keys move through the list. Enter opens properties.</div>';
+ }else if(section==='draw'){
+  h='<div class="sh"><h2>Draw</h2></div><div class="sb"><div class="welcome"><h3>Create a trail</h3><p>Drawing tools live in the column on the map. Start here, then edit details in the properties panel.</p><button class="btn" id="wdraw">Start drawing</button></div></div>';
+ }else if(section==='layers'){
+  h='<div class="sh"><h2>Layers</h2></div><div class="sb">'+['Contours','Water','Trails','Minimap'].map(function(n,i){return '<label class="row"><input type="checkbox" checked data-l="'+i+'"><span class="nm">'+n+'</span></label>'}).join('')+'</div>';
+ }else{
+  h='<div class="sh"><h2>Settings</h2></div><div class="sb"><div class="welcome"><h3>Theme</h3><div class="seg" id="seg">'+['light','dark','system'].map(function(m){return '<button data-m="'+m+'" aria-pressed="'+(theme===m)+'">'+m[0].toUpperCase()+m.slice(1)+'</button>'}).join('')+'</div><p>Panel sizes are remembered on this device. Double-click a handle to reset it.</p></div></div>';
+ }
+ el.innerHTML=h;
+}
+function esc(s){return s.replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+$('#sideinner').addEventListener('click',function(e){
+ var r=e.target.closest('.row[data-id]');if(r)select(+r.dataset.id);
+ if(e.target.id==='wdraw')startDraw();
+ var m=e.target.closest('#seg button');if(m)setTheme(m.dataset.m);
+});
+$('#sideinner').addEventListener('keydown',function(e){
+ var rows=[].slice.call(document.querySelectorAll('.row[data-id]')),i=rows.indexOf(document.activeElement);
+ if(i<0)return;if(e.key==='ArrowDown'){rows[Math.min(i+1,rows.length-1)].focus();e.preventDefault()}
+ if(e.key==='ArrowUp'){rows[Math.max(i-1,0)].focus();e.preventDefault()}
+ if(e.key==='Home'){rows[0].focus();e.preventDefault()}if(e.key==='End'){rows[rows.length-1].focus();e.preventDefault()}
+});
+$('#sideinner').addEventListener('change',function(e){if(e.target.dataset.l!==undefined){var i=+e.target.dataset.l;if(i===0)document.querySelectorAll('.contour').forEach(function(n){n.style.display=e.target.checked?'':'none'});if(i===1)document.querySelectorAll('.water').forEach(function(n){n.style.display=e.target.checked?'':'none'});if(i===2)document.querySelectorAll('.trail,.hit').forEach(function(n){n.style.display=e.target.checked?'':'none'});if(i===3)$('.mini').style.display=e.target.checked?'':'none'}});
+$('#hsearch').addEventListener('input',renderSide);
+
+/* ---------- properties ---------- */
+var ptab='props',saveT;
+function select(id){sel=id;$('#props').classList.add('open');ptab='props';all();after()}
+function renderProps(){
+ var t=trail(sel),el=$('#propsinner');
+ if(!t){el.innerHTML='<div class="sh"><h2>Properties</h2><button class="ib close" style="display:none" aria-label="Close properties" data-c="1">'+ic('close')+'</button></div><div class="empty">Select a trail on the map or in the list to edit it.</div>';return}
+ var b='';
+ if(ptab==='props')b='<label>Name<input type="text" id="pname" value="'+esc(t.name)+'"></label><label>Route type<select id="ptype">'+['Loop','Out and back','Point to point'].map(function(x){return '<option'+(x===t.type?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label>';
+ else if(ptab==='style')b='<div style="color:var(--text2)">Line colour</div><div class="sw">'+COL.map(function(c,i){return '<button style="background:'+c+'" data-c="'+i+'" aria-label="Colour '+(i+1)+'" aria-pressed="'+(t.color===i)+'"></button>'}).join('')+'</div>';
+ else{var p=t.prof,g=p[p.length-1]-p[0];b='<dl><dt>Distance</dt><dd>'+t.km+' km</dd><dt>Points</dt><dd>'+t.pts.length+'</dd><dt>Highest</dt><dd>'+Math.max.apply(0,p)+' m</dd><dt>Lowest</dt><dd>'+Math.min.apply(0,p)+' m</dd><dt>Net change</dt><dd>'+(g>=0?'+':'')+g+' m</dd></dl>'}
+ el.innerHTML='<div class="sh"><h2>'+esc(t.name)+'</h2><span class="pill" id="pill">Saved</span><button class="ib close" style="display:none" aria-label="Close properties" data-close="1">'+ic('close')+'</button></div>'+
+ '<div class="tabs" role="tablist">'+[['props','Properties'],['style','Style'],['geo','Geometry']].map(function(x){return '<button role="tab" data-p="'+x[0]+'" aria-selected="'+(ptab===x[0])+'">'+x[1]+'</button>'}).join('')+'</div><div class="pb">'+b+'</div><div class="pf"><button class="btn danger" id="pdel">Delete trail</button></div>';
+}
+$('#propsinner').addEventListener('click',function(e){var t=trail(sel);
+ var p=e.target.closest('[data-p]');if(p){ptab=p.dataset.p;renderProps();return}
+ if(e.target.closest('[data-close]')){$('#props').classList.remove('open');after();return}
+ var c=e.target.closest('.sw button');if(c&&t){snap();t.color=+c.dataset.c;saved();drawMap();renderSide();renderProps()}
+ if(e.target.id==='pdel')confirmDel();
+});
+$('#propsinner').addEventListener('input',function(e){var t=trail(sel);if(!t)return;
+ if(e.target.id==='pname'){t.name=e.target.value;saved();renderSide();$('#propsinner h2').textContent=t.name;$('#btitle').textContent=t.name}
+});
+$('#propsinner').addEventListener('change',function(e){var t=trail(sel);if(t&&e.target.id==='ptype'){snap();t.type=e.target.value;saved();renderSide()}});
+function saved(){var p=$('#pill');if(!p)return;p.classList.add('on');clearTimeout(saveT);saveT=setTimeout(function(){p.classList.remove('on')},1200)}
+function confirmDel(){var t=trail(sel),d=$('#dlg');
+ d.innerHTML='<h3 style="margin:0 0 6px">Delete this trail?</h3><div style="color:var(--text2)">“'+esc(t.name)+'” will be removed from the map. You can undo this.</div><menu><button class="btn ghost" id="dno">Keep trail</button><button class="btn" id="dyes" style="background:var(--danger)">Delete trail</button></menu>';
+ d.showModal();$('#dno').onclick=function(){d.close()};
+ $('#dyes').onclick=function(){d.close();snap();trails=trails.filter(function(x){return x.id!==sel});sel=null;all();toast('Trail deleted','Undo',undo)}}
+$('#inspbtn').onclick=function(){$('#props').classList.toggle('open');after()};
+
+/* ---------- bottom panel / chart ---------- */
+function toggleBottom(){var b=$('#bottom');b.classList.toggle('closed');after()}
+function drawChart(){
+ var t=trail(sel),box=$('#chart');
+ $('#btitle').textContent=t?t.name:'Elevation profile';$('#bsub').textContent=t?t.km+' km':'';
+ var W=box.clientWidth,H=box.clientHeight;
+ if(!t||W<40||H<40){box.innerHTML='<div class="empty">Select a trail to see its elevation.</div>';return}
+ var p=t.prof,mn=Math.min.apply(0,p)-20,mx=Math.max.apply(0,p)+20,L=44,R=14,T=8,B=22;
+ var x=function(i){return L+i*(W-L-R)/(p.length-1)},y=function(v){return T+(mx-v)*(H-T-B)/(mx-mn)};
+ var d=p.map(function(v,i){return (i?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)}).join('');
+ var g='';for(var k=0;k<4;k++){var v=mn+(mx-mn)*k/3;g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--border)"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end" font-size="10.5" fill="var(--text3)">'+Math.round(v)+'</text>'}
+ for(var j=0;j<=4;j++)g+='<text x="'+(L+j*(W-L-R)/4)+'" y="'+(H-6)+'" text-anchor="middle" font-size="10.5" fill="var(--text3)">'+(t.km*j/4).toFixed(1)+' km</text>';
+ box.innerHTML='<svg role="img" aria-label="Elevation profile for '+esc(t.name)+'">'+g+'<path d="'+d+'L'+x(p.length-1)+' '+(H-B)+'L'+L+' '+(H-B)+'Z" fill="'+COL[t.color]+'" opacity=".16"/><path d="'+d+'" fill="none" stroke="'+COL[t.color]+'" stroke-width="2"/></svg>';
+}
+
+/* ---------- resizers ---------- */
+function resizer(id,o){
+ var h=$(id),cur=+ls(o.key)||o.def;
+ function max(){return typeof o.max==='function'?o.max():o.max}
+ function set(v,save){v=Math.max(o.min,Math.min(max(),Math.round(v)));cur=v;document.documentElement.style.setProperty(o.v,v+'px');h.setAttribute('aria-valuenow',v);h.setAttribute('aria-valuemin',o.min);h.setAttribute('aria-valuemax',max());if(save)ls(o.key,v);return v}
+ set(cur);
+ h.addEventListener('pointerdown',function(e){h.setPointerCapture(e.pointerId);var s=o.axis==='x'?e.clientX:e.clientY,s0=cur;document.body.classList.add('dragging');h.classList.add('on');
+  function mv(ev){var d=(o.axis==='x'?ev.clientX:ev.clientY)-s;var v=s0+d*o.dir;
+   if(o.snap){var top=$('#main').getBoundingClientRect().top+28;var sn=ev.clientY<top;h.classList.toggle('snap',sn);if(sn)v=max()}
+   set(v)}
+  function up(){h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);document.body.classList.remove('dragging');h.classList.remove('on');h.classList.remove('snap');set(cur,true);after()}
+  h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up)});
+ h.addEventListener('keydown',function(e){var st=e.shiftKey?48:16,k=e.key,v=cur;
+  var inc=o.axis==='x'?(o.dir>0?'ArrowRight':'ArrowLeft'):'ArrowUp',dec=o.axis==='x'?(o.dir>0?'ArrowLeft':'ArrowRight'):'ArrowDown';
+  if(k===inc)v+=st;else if(k===dec)v-=st;else if(k==='Home')v=o.min;else if(k==='End')v=max();else if(k==='Enter'&&o.snap){toggleFull();return}else return;
+  e.preventDefault();set(v,true);after()});
+ var prev=null;
+ function toggleFull(){if(prev===null||cur<max()){prev=cur;set(max(),true)}else{set(prev,true);prev=null}after()}
+ h.addEventListener('dblclick',function(){if(o.snap)toggleFull();else{set(o.def,true);after()}});
+ window.addEventListener('resize',function(){set(cur)});
+}
+function mapH(){return $('#main').clientHeight-12-80}
+resizer('#h-side',{v:'--side-w',key:'rl-side',axis:'x',dir:1,def:320,min:220,max:function(){return Math.min(600,innerWidth*.5)}});
+resizer('#h-props',{v:'--inspector-w',key:'rl-insp',axis:'x',dir:-1,def:380,min:320,max:560});
+resizer('#h-bottom',{v:'--bottom-h',key:'rl-bottom',axis:'y',dir:-1,def:240,min:150,max:mapH,snap:true});
+function after(){requestAnimationFrame(function(){drawChart()})}
+new ResizeObserver(function(){drawChart()}).observe($('#chart'));
+
+/* ---------- theme, toast, commands, keys ---------- */
+function setTheme(m){theme=m;ls('rl-theme',m);var r=document.documentElement;if(m==='system')r.removeAttribute('data-theme');else r.setAttribute('data-theme',m);
+ var dark=m==='dark'||(m==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
+ var mt=document.querySelector('meta[name=theme-color]');if(!mt){mt=document.createElement('meta');mt.name='theme-color';document.head.appendChild(mt)}mt.content=dark?'#1a2320':'#fbfcfa';renderSide()}
+var tt;function toast(msg,act,fn){var t=$('#toast');t.innerHTML='<span>'+msg+'</span>'+(act?'<button>'+act+'</button>':'');t.classList.add('on');if(act)t.querySelector('button').onclick=function(){t.classList.remove('on');fn()};clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('on')},act?6500:2400)}
+var CMDS=[['Draw a trail',startDraw],['Undo',undo],['Redo',redoF],['Toggle elevation panel',toggleBottom],['Toggle properties panel',function(){$('#inspbtn').click()}],['Theme: light',function(){setTheme('light')}],['Theme: dark',function(){setTheme('dark')}],['Theme: system',function(){setTheme('system')}]];
+function openCmd(){var d=$('#cmd');$('#cmdin').value='';listCmd('');d.showModal();$('#cmdin').focus()}
+function listCmd(q){$('#cmdlist').innerHTML=CMDS.filter(function(c){return c[0].toLowerCase().indexOf(q.toLowerCase())>-1}).map(function(c,i){return '<button class="row" data-i="'+CMDS.indexOf(c)+'">'+c[0]+'</button>'}).join('')}
+$('#cmdin').addEventListener('input',function(e){listCmd(e.target.value)});
+$('#cmdlist').addEventListener('click',function(e){var b=e.target.closest('button');if(b){$('#cmd').close();CMDS[+b.dataset.i][1]()}});
+$('#cmdin').addEventListener('keydown',function(e){if(e.key==='Enter'){var b=$('#cmdlist button');if(b)b.click()}});
+$('#cmdbtn').onclick=openCmd;
+document.addEventListener('keydown',function(e){
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openCmd()}
+ else if(e.key==='Escape'){if(drawing)endDraw()}
+});
+
+function all(){drawMap();renderSide();renderProps();renderTools();after()}
+renderRail();setTheme(theme);all();
+})();
+</script>
+</body>
+</html>
