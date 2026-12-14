@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build timestamp: New tag example</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f5f2; --surface: #ffffff; --text: #1b2420; --muted: #5d6b64; --line: #d5ddd8;
+    --accent: #1f7a4d; --on-accent: #ffffff; --radius-chip: 999px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121815; --surface: #1b2420; --text: #e6ece8; --muted: #93a39a; --line: #2e3a34;
+      --accent: #5fd39a; --on-accent: #0d1a13;
+    }
+  }
+  /* The app's own themes (the demo switcher below sets data-theme). The New tag follows them through the tokens alone. */
+  [data-theme="ocean"] { --accent: #1f5fae; --on-accent: #ffffff; }
+  [data-theme="slate"] { --accent: #46514b; --on-accent: #ffffff; --radius-chip: 2px; }
+  @media (prefers-color-scheme: dark) {
+    [data-theme="ocean"] { --accent: #7db4f5; --on-accent: #0b1a2e; }
+    [data-theme="slate"] { --accent: #c3cdc7; --on-accent: #121815; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--surface); font-weight: 600; }
+  main { flex: 1; overflow: auto; padding: 24px 20px; display: grid; gap: 20px; align-content: start; max-width: 720px; width: 100%; margin: 0 auto; }
+  h2 { margin: 0 0 6px; font-size: 1.05rem; }
+  p { margin: 0 0 10px; color: var(--muted); max-width: 62ch; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .state { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 12px 0; font-size: .9rem; }
+  .state dt { color: var(--muted); }
+  .state dd { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .actions button {
+    font: inherit; padding: 7px 12px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--text);
+  }
+  .actions button:hover { border-color: var(--accent); }
+  .actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  footer.status {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 8px 20px calc(8px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line); background: var(--surface);
+    font-size: .85rem; color: var(--muted);
+  }
+  .status-build { font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
+
+  /* New tag: colours, radius and type all come from the app's tokens (see the skill, section 3b) */
+  .build-new {
+    --new-bg: var(--accent, currentColor);
+    --new-fg: var(--on-accent, Canvas);
+    margin-right: .5em; padding: .05em .55em; border: 0;
+    border-radius: var(--radius-chip, 999px);
+    font: inherit; font-size: .8em; font-weight: 600; line-height: 1.5; cursor: pointer;
+    background: var(--new-bg); color: var(--new-fg);
+  }
+  .build-new:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .build-new { animation: build-new-pulse 2.4s ease-out 2; }
+    @keyframes build-new-pulse {
+      from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--new-bg) 50%, transparent); }
+      to   { box-shadow: 0 0 0 .6em color-mix(in srgb, var(--new-bg) 0%, transparent); }
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>Atlas Forge</header>
+
+<main>
+  <section class="panel">
+    <h2>New tag on the build stamp</h2>
+    <p>The footer shows the build stamp. When this browser loads a build it has not acknowledged yet, a New tag appears just before it. Click the tag to dismiss it. It stays through reloads until you do.</p>
+    <p>On your very first visit there is nothing to compare against, so no tag is shown.</p>
+  </section>
+
+  <!-- DEMO ONLY: remove this panel in a real app -->
+  <section class="panel" aria-labelledby="demo-h">
+    <h2 id="demo-h">Try it</h2>
+    <dl class="state">
+      <dt>Current build id</dt><dd id="d-current"></dd>
+      <dt>Last acknowledged</dt><dd id="d-seen"></dd>
+      <dt>Storage</dt><dd id="d-storage"></dd>
+    </dl>
+    <div class="actions">
+      <button type="button" id="b-old">Pretend I last saw an older build</button>
+      <button type="button" id="b-reset">Reset to first visit</button>
+    </div>
+    <p style="margin-top:14px">The tag takes its colour and corner shape from the app's own tokens. Switch the app theme to see it follow (and try your system's dark mode too).</p>
+    <div class="actions" id="themes">
+      <button type="button" data-theme-set="">Forest (default)</button>
+      <button type="button" data-theme-set="ocean">Ocean</button>
+      <button type="button" data-theme-set="slate">Slate (square corners)</button>
+    </div>
+  </section>
+</main>
+
+<footer class="status">
+  <span>Ready</span>
+  <span><span id="build" class="status-build" title="Build date and time (local)"></span></span>
+</footer>
+
+<script>
+/* BUILD STAMP: on EVERY code change set BUILD_STAMP to the current local time (YYYY-MM-DD HH:MM:SS).
+   If no clock is available set BUILD_STAMP = 'unknown' and increment BUILD_VERSION; with a clock set BUILD_VERSION = null. */
+const BUILD_STAMP   = '2026-12-14 19:28:47'; // BUILD_STAMP
+const BUILD_VERSION = null;                  // BUILD_VERSION
+const BUILD_NOTE    = 'AI had no clock access — version bumped.';
+</script>
+
+<script>
+/* Fills `el` with the stamp (from the constants only) and adds a "New" tag if this browser has not acknowledged this build. */
+function showBuild(el, key) {
+  el.textContent = BUILD_STAMP !== 'unknown'
+    ? 'Build ' + BUILD_STAMP
+    : 'Build unknown · v' + BUILD_VERSION + ' (' + BUILD_NOTE + ')';
+
+  const old = el.previousElementSibling;
+  if (old && old.classList.contains('build-new')) old.remove();   // safe to call twice
+
+  const id = BUILD_STAMP + '|' + (BUILD_VERSION === null ? '' : BUILD_VERSION);
+  const k  = 'build-seen:' + key;
+  let seen;
+  try {
+    seen = localStorage.getItem(k);
+    if (seen === null) { localStorage.setItem(k, id); return; }   // first visit: baseline, no tag
+  } catch (e) { return; }                                          // storage blocked: no tag
+  if (seen === id) return;
+
+  const tag = document.createElement('button');
+  tag.type = 'button';
+  tag.className = 'build-new';
+  tag.textContent = 'New';
+  tag.title = 'This build is new since you last visited. Click to dismiss.';
+  tag.setAttribute('aria-label', 'New build, dismiss');
+  tag.addEventListener('click', () => {
+    try { localStorage.setItem(k, id); } catch (e) {}
+    tag.remove();
+    refreshDemo();
+  });
+  el.insertAdjacentElement('beforebegin', tag);
+}
+
+showBuild(document.getElementById('build'), 'index.html');
+</script>
+
+<script>
+/* DEMO ONLY: not part of the skill. Lets you see each state without waiting for a real new build. */
+const KEY = 'build-seen:index.html';
+const currentId = BUILD_STAMP + '|' + (BUILD_VERSION === null ? '' : BUILD_VERSION);
+function refreshDemo() {
+  let seen = '(storage blocked)', storage = 'available';
+  try { const v = localStorage.getItem(KEY); seen = v === null ? '(none: first visit)' : v; }
+  catch (e) { storage = 'blocked here, so the tag cannot persist or show. Open the file locally to test.'; }
+  document.getElementById('d-current').textContent = currentId;
+  document.getElementById('d-seen').textContent = seen;
+  document.getElementById('d-storage').textContent = storage;
+}
+document.getElementById('b-old').addEventListener('click', () => {
+  try { localStorage.setItem(KEY, '1999-12-31 23:59:59|'); } catch (e) {}
+  showBuild(document.getElementById('build'), 'index.html'); refreshDemo();
+});
+document.getElementById('b-reset').addEventListener('click', () => {
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  showBuild(document.getElementById('build'), 'index.html'); refreshDemo();
+});
+document.getElementById('themes').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-theme-set]'); if (!t) return;
+  const v = t.getAttribute('data-theme-set');
+  if (v) document.documentElement.setAttribute('data-theme', v); else document.documentElement.removeAttribute('data-theme');
+});
+refreshDemo();
+</script>
+</body>
+</html>

@@ -1,11 +1,11 @@
 ---
 name: atlasforge-build-datetime-version
-description: Mandatory whenever an AI assistant creates or edits code for an app that shows "Build YYYY-MM-DD HH:MM:SS" (with an optional version) in a footer, about box or status area. Every response that changes code must set the build stamp of every changed file as its final edit, from a real clock reading taken at that moment, or as "unknown" plus an incrementing version when no clock is available, verify it, and state it in the reply. Covers reading the clock, the exact format, where the stamp lives (one per delivered file), patch-delivery rules, failure modes, automation, the link to the changelog date, and a checklist.
+description: Mandatory whenever an AI assistant creates or edits code for an app that shows "Build YYYY-MM-DD HH:MM:SS" (with an optional version) in a footer, about box or status area. Every response that changes code must set the build stamp of every changed file as its final edit, from a real clock reading taken at that moment, or as "unknown" plus an incrementing version when no clock is available, verify it, and state it in the reply. Also covers the "New" tag that appears next to the build stamp when the browser sees a build it has not acknowledged yet, and how every element this skill adds must take its colours, type and shape from the host app's own styling. Covers reading the clock, the exact format, where the stamp lives (one per delivered file), the New tag, patch-delivery rules, failure modes, automation, the link to the changelog date, and a checklist.
 ---
 
 # Build datetime / version
 
-The app shows when its code was last changed, so the user can trust that they are running the latest version. When the AI has a real clock, the timestamp is the only marker. When the AI has no clock, the timestamp is `unknown` and a version number is added so the change is still traceable.
+The app shows when its code was last changed, so the user can trust that they are running the latest version. When the AI has a real clock, the timestamp is the only marker. When the AI has no clock, the timestamp is `unknown` and a version number is added so the change is still traceable. When the page detects a build it has not shown this browser before, a small **New** tag appears just before the stamp (section 3a).
 
 ## 1. The rule
 
@@ -49,15 +49,23 @@ const BUILD_NOTE    = 'AI had no clock access — version bumped.';
 </script>
 <span id="build" class="status-build" title="Build date and time (local)"></span>
 <script>
-document.getElementById('build').textContent = BUILD_STAMP !== 'unknown'
+/* Display only. showBuild() is defined in section 3a (it also adds the New tag). */
+showBuild(document.getElementById('build'), 'index.html');
+</script>
+```
+
+The minimal display, if the project does not want the New tag, is:
+
+```js
+el.textContent = BUILD_STAMP !== 'unknown'
   ? 'Build ' + BUILD_STAMP
   : 'Build unknown · v' + BUILD_VERSION + ' (' + BUILD_NOTE + ')';
-</script>
 ```
 
 Rules:
 
-- **Never compute the stamp in the browser.** Code like `new Date()` at page load, or a value read back from localStorage, shows when the page was *opened*, not when the code was *built*. The browser clock always works, so such code also makes the "no clock" case impossible to represent. The AI edits the constants; the page only displays them.
+- **Style these elements from the host app** (section 3b). The snippets show structure only.
+- **Never compute the stamp in the browser.** Code like `new Date()` at page load, or a value read back from localStorage, shows when the page was *opened*, not when the code was *built*. The browser clock always works, so such code also makes the "no clock" case impossible to represent. The AI edits the constants; the page only displays them. The New tag (section 3a) is the one thing the page may remember, and it never changes the stamp: it only compares the constants with the last build this browser acknowledged.
 - Use the names `BUILD_STAMP` and `BUILD_VERSION`, with the `// BUILD_STAMP` and `// BUILD_VERSION` markers on their lines so both can be found by searching. If an existing file uses other names (for example `const BUILD` or a hardcoded `BUILD: …` in the markup), convert it to this pattern in the same change, unless the user says to keep theirs.
 - Keep the maintenance comment directly above the constants.
 - Do not duplicate the values in comments, titles or meta tags. A footer that is plain text in the markup must be filled from the constants, not typed separately.
@@ -68,6 +76,103 @@ Rules:
 - The page's footer shows its own stamp. Secondary files report theirs to the page (for example through a small `addBuild(name, stamp)` hook), and the page lists them all, for instance in a hover or About box.
 - Files that are always bundled and delivered together may share one stamp in a single file instead. State which approach the project uses in its standing instructions.
 - Within one response the stamps of all changed files are identical (section 1).
+
+## 3a. The New tag
+
+When the page loads a build that this browser has not acknowledged yet, a small **New** tag is shown directly before the build stamp. It tells the user that the code they are running is different from the last build they saw, which is the quickest confirmation that an update (or a cache refresh) has arrived.
+
+### Behaviour
+
+- **Build id** = `BUILD_STAMP` + `'|'` + `BUILD_VERSION` (empty when `null`). Compare ids as strings for equality only. Do not try to order them: any difference means a new build. Including the version means a clockless build (`unknown · v3` to `unknown · v4`) still triggers the tag.
+- **Seen id** = the last build id this browser acknowledged, stored in `localStorage` under `build-seen:<file key>`. There is one key per stamped file, so a secondary file reports its own New state.
+- **First visit** (no seen id): store the current id silently and show **no tag**. There is nothing to compare against, and flagging every first-time visitor makes the tag meaningless.
+- **Seen id differs from the current id**: show the tag. It **stays through reloads** until the user clicks it (a reload is how people check that an update arrived, so it must not clear the tag). Clicking stores the current id and removes the tag.
+- **Seen id equals the current id**: no tag.
+- **Storage unavailable or blocked**: show no tag and do not throw. The stamp itself still displays, because it does not depend on storage.
+- The AI never sets the seen id. It is per-browser state; the AI only edits `BUILD_STAMP` and `BUILD_VERSION`.
+
+### Reference implementation
+
+```html
+<style>
+  /* Point the first three lines at the app's OWN tokens (section 3b): rename --accent, --on-accent and
+     --radius-chip to whatever the app calls them. Never paste literal colours or radii here. */
+  .build-new {
+    --new-bg: var(--accent, currentColor);
+    --new-fg: var(--on-accent, Canvas);
+    margin-right: .5em; padding: .05em .55em; border: 0;
+    border-radius: var(--radius-chip, 999px);
+    font: inherit; font-size: .8em; font-weight: 600; line-height: 1.5; cursor: pointer;
+    background: var(--new-bg); color: var(--new-fg);
+  }
+  .build-new:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .build-new { animation: build-new-pulse 2.4s ease-out 2; }
+    @keyframes build-new-pulse {
+      from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--new-bg) 50%, transparent); }
+      to   { box-shadow: 0 0 0 .6em color-mix(in srgb, var(--new-bg) 0%, transparent); }
+    }
+  }
+</style>
+<script>
+/* Fills `el` with the stamp (from the constants only) and adds a "New" tag if this browser has not acknowledged this build. */
+function showBuild(el, key) {
+  el.textContent = BUILD_STAMP !== 'unknown'
+    ? 'Build ' + BUILD_STAMP
+    : 'Build unknown · v' + BUILD_VERSION + ' (' + BUILD_NOTE + ')';
+
+  const old = el.previousElementSibling;
+  if (old && old.classList.contains('build-new')) old.remove();   // safe to call twice
+
+  const id = BUILD_STAMP + '|' + (BUILD_VERSION === null ? '' : BUILD_VERSION);
+  const k  = 'build-seen:' + key;
+  let seen;
+  try {
+    seen = localStorage.getItem(k);
+    if (seen === null) { localStorage.setItem(k, id); return; }   // first visit: baseline, no tag
+  } catch (e) { return; }                                          // storage blocked: no tag
+  if (seen === id) return;
+
+  const tag = document.createElement('button');
+  tag.type = 'button';
+  tag.className = 'build-new';
+  tag.textContent = 'New';
+  tag.title = 'This build is new since you last visited. Click to dismiss.';
+  tag.setAttribute('aria-label', 'New build, dismiss');
+  tag.addEventListener('click', () => {
+    try { localStorage.setItem(k, id); } catch (e) {}
+    tag.remove();
+  });
+  el.insertAdjacentElement('beforebegin', tag);
+}
+</script>
+```
+
+Notes:
+
+- Use a real `<button>` so the tag is keyboard-reachable. Keep the text as sentence-case "New".
+- Colours, type and shape come from the host app, not from this skill: follow section 3b before writing any CSS. The pulse runs twice, takes its colour from the tag's own fill, and is disabled under `prefers-reduced-motion`.
+- **Several files**: call `showBuild` (or an equivalent that takes the file's own constants) once per stamped file, each with its own key. In the page footer show one tag if any file is new, and list the per-file stamps in the hover or About box, each with its own tag.
+- Keep the file key stable (the file name). Renaming the key makes every returning user look like a first visit.
+- Do not read or write the seen id from anywhere except `showBuild`.
+
+## 3b. Match the app's style
+
+Everything this skill adds to an app (the build text, the New tag, the per-file list in an About box or tooltip) must look like it was always part of that app. The snippets in this skill are structure and behaviour only. Their colours, fonts and radii are neutral placeholders that the AI **replaces with the app's own**. Never ship the snippet's look to an app that has its own.
+
+### Procedure (before writing any CSS for these elements)
+
+1. **Read the app's styling first.** Find, in the app's CSS and markup: its colour tokens (accent or primary, the text colour that sits on the accent, background, surface, text, muted text, border), font family and sizes, border radius, spacing scale, focus style, and how dark mode is switched (a `prefers-color-scheme` block, a class, or a data attribute). Also note any existing badge, chip, pill or tag component, and how the footer or status area is styled.
+2. **Reuse before creating.** If the app already has a badge, chip or pill style, put that class on the tag (`class="build-new chip"`) and add only what is missing (the dismiss behaviour, spacing). Do not build a second look for the same idea.
+3. **Map to tokens, never to values.** Point `--new-bg`, `--new-fg` and the radius at the app's variables (for example `var(--primary)`, `var(--on-primary)`, `var(--radius-sm)`). If the app has no tokens, copy the value from the app's own comparable rule (its primary button or existing badge) so the two stay in sync, and say so in the reply. Do not use colours from the snippet, from this skill's examples, or invented ones.
+4. **Let the theme follow the tokens.** Because tokens already change with light, dark or custom themes, write no separate dark-mode rules for these elements and do not add a `prefers-color-scheme` block the app does not use. Whatever mechanism the app uses to switch theme must restyle the tag with no extra work.
+5. **Inherit type, size and colour.** The build text uses `font: inherit` and `color: inherit` inside the footer or status area (no colours or font names of its own). The tag is sized in `em` relative to that text. Keep the app's label conventions: sentence case unless the app uses upper case for labels, and the app's UI language for the word "New".
+6. **Keep it legible.** The tag text must have at least 4.5:1 contrast with its fill in **every** theme the app offers. If the accent and its on-colour fail that, or the app has no on-accent token, use the app's quiet neutral chip styling (surface, text and border tokens) instead. A subtler tag is better than an illegible one.
+7. **Do not disturb the layout.** The stamp and tag must not change the height or spacing of the footer or status area, and must stay on the baseline of the stamp. Reuse the app's focus-ring style for the tag button if it has one.
+8. **Placement follows the app.** Put the stamp where the app already shows status or "about" information. If the app has no such place, use the least intrusive existing one (an About or Settings screen) rather than adding a new bar.
+9. **Verify.** Check the stamp and tag in each theme the app has (at least light and dark): readable, correctly coloured from the tokens, nothing overflowing on a narrow screen. Name the tokens used in the reply.
+
+The same rules apply when the app's theme changes later: the tag should follow without anyone touching it.
 
 ## 4. Getting the real time
 
@@ -95,7 +200,7 @@ Sanity check: if the clock returns a year before the current one (or a date earl
    - Case A: `Build stamp set to 2026-11-04 14:32:07 (index.html, gist_sync.js).`
    - Case B: `No clock available: build stamp unknown, version set to v3 (index.html).`
 
-The reported line is evidence. A user who does not see it knows the rule was skipped.
+If the response added or restyled the build stamp or New tag, add the tokens used (for example `New tag styled with --primary / --on-primary`). The reported line is evidence. A user who does not see it knows the rule was skipped.
 
 ## 6. When the response delivers patches instead of the whole file
 
@@ -132,6 +237,15 @@ Patch lists are where the stamp is most often forgotten.
 | UTC shown as local | Sandbox clock is UTC | Convert to the user's zone |
 | Stamp in a different message from the code | Split work | Same response as the code change |
 | Patches posted without the stamp | Patch delivery | Item 0 rule |
+| New tag never appears | Seen id is overwritten on every load | Write the seen id only on first visit and on dismiss (section 3a) |
+| New tag shown to first-time visitors | No baseline stored | First visit stores the id silently |
+| New tag disappears on reload | Seen id stored when the tag is shown | Store it only when the user dismisses |
+| New tag not triggered on a clockless build | Only `BUILD_STAMP` compared | Compare stamp and version together |
+| AI writes the seen id or hardcodes the tag | Misreading the feature | The tag is per-browser state; the AI only edits the constants |
+| Tag keeps the skill's green (or any colour) that is not the app's | Snippet pasted as is | Map to the app's tokens (section 3b) |
+| Tag unreadable in dark or custom themes | Literal colours, or no contrast check | Tokens only; 4.5:1 in every theme; else neutral chip tokens |
+| A second, different badge style added | App's existing chip not reused | Reuse the app's badge class |
+| Own `prefers-color-scheme` block added to an app that switches theme by class | Copying the snippet's habits | Follow the app's theme mechanism through its tokens |
 | No build line at the end of the reply | Forgot | Section 5 step 6 |
 
 ## 8. Make it hard to forget
@@ -154,7 +268,7 @@ Patch lists are where the stamp is most often forgotten.
 
 4. **Single-file fallback.** Optionally show `document.lastModified` in the tooltip. It is not a replacement, but a mismatch with the stamp reveals a forgotten update.
 
-5. **Visible freshness.** Show the stamp in the footer on every screen size, or at least in an About box.
+5. **Visible freshness.** Show the stamp, and its New tag, in the footer on every screen size, or at least in an About box.
 
 ## 9. Acceptance checklist
 
@@ -165,6 +279,8 @@ Patch lists are where the stamp is most often forgotten.
 - [ ] Every file changed in the response has the same new stamp; unchanged files kept theirs.
 - [ ] After a second code-changing prompt in the same chat, the stamp (or version) has changed again.
 - [ ] Patch deliveries list the stamp edit as item 0 for each patched file.
+- [ ] Style: the build text, New tag and any per-file list use the app's own tokens, fonts, radius and existing badge class (section 3b); no literal colours from the skill; legible (4.5:1) in every theme; footer layout unchanged; the reply names the tokens used.
+- [ ] New tag: first load shows no tag; with an older seen id the tag appears; clicking it removes it and it stays gone after a reload; changing `BUILD_STAMP` (or `BUILD_VERSION` when the stamp is `unknown`) brings it back; with storage blocked the stamp still shows and nothing throws.
 - [ ] Every code-changing reply ends with the build line from section 5.
 - [ ] If the project has a changelog, its entry date matches the date of the stamp (section 10).
 
