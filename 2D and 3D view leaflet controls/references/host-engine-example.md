@@ -260,3 +260,33 @@ function replay(t) { const ev = new MouseEvent('click', { bubbles: true, cancela
 map.on('movestart', () => {});
 
 ````
+
+
+## Camera adapter for plain orbit angles with a first-person walk mode (Procedural Town, v4)
+Use this when the host keeps its own orbit state as two angles and a function that places the camera (no OrbitControls, no goal/spring), and also has a first-person mode. Procedural Town: `th` (yaw, radians, camera behind the target), `ph` (angle from straight up, radians), `place()` (recomputes the camera from `th`, `ph`, the target and the distance), `fly` (true while a fly-to tween runs; setting it false cancels the tween so the cube wins), and `WK` (the walk state: `WK.on`, `WK.yaw`, `WK.pitch` in radians, pitch 0 = level). The pasted cube styles in S2b run on it unchanged.
+- Orbit: bearing is `-th`, pitch is `ph` in degrees, `getMaxPitch` is 85.9 (the host clamps `ph` to .1..1.5 rad).
+- Walk: bearing is `-WK.yaw`, pitch is `90 + WK.pitch` in degrees (90 = looking level, so the cube shows the horizon the same way), `getMaxPitch` is 170 (look almost straight up; the host clamps `WK.pitch` to +-1.4 rad). The same cube therefore steers both modes with no mode switch inside the cube.
+- Every setter first sets `fly=false` and bumps `easeId` so a running `easeTo` stops. `easeTo` takes the shortest way round in bearing.
+- The cube listens to `move`; the frame loop must call `camMap.tick()` each frame, because the angles change in many places (mouse, keys, tweens).
+
+````js
+const T=THREE,PF={cube:'cad'};let cubeObj=null,easeId=0;
+const camMap=(()=>{const L=new Set(),D=Math.PI/180;let lb=-1,lp=-1;
+ const sb=b=>{if(WK.on)WK.yaw=-b*D;else{th=-b*D;place()}},sp=p=>{if(WK.on)WK.pitch=Math.max(-1.4,Math.min(1.4,(p-90)*D));else{ph=Math.max(.1,Math.min(1.5,p*D));place()}};
+ const api={getBearing:()=>(((WK.on?-WK.yaw:-th)/D%360)+360)%360,getPitch:()=>WK.on?90+WK.pitch/D:ph/D,getMaxPitch:()=>WK.on?170:85.9,
+  setBearing(b){fly=false;easeId++;sb(b)},setPitch(p){fly=false;easeId++;sp(p)},
+  easeTo(o){fly=false;const id=++easeId,b0=api.getBearing(),p0=api.getPitch(),d=o.duration||600,t0=performance.now(),db=o.bearing===undefined?0:((o.bearing-b0+540)%360)-180;
+   const step=now=>{if(id!==easeId)return;const k=Math.min(1,(now-t0)/d),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;if(o.bearing!==undefined)sb(b0+db*e);if(o.pitch!==undefined)sp(p0+(o.pitch-p0)*e);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)},
+  on(t,f){if(t==='move')L.add(f)},off(t,f){L.delete(f)},
+  tick(){if(!L.size)return;const b=api.getBearing(),p=api.getPitch();if(Math.abs(b-lb)>.01||Math.abs(p-lp)>.01){lb=b;lp=p;L.forEach(f=>f())}}};
+ return api})();
+````
+
+### Mounting and the picker (the host has one cube, not a pad)
+Markup: `<div id="tr"><div id="cubehost"></div> ...other panels in the same right column...</div>`, with `#tr` as in the Layout section (fixed top right, centred column, `overflow:visible`, scaled down on short windows). The picker is a `<select id="cs">` in the host's own View menu, filled from the registry, so a new style appears in it by adding a `CUBES.name` entry:
+````js
+function buildCube(){if(cubeObj){cubeObj.destroy();cubeObj=null}const h=$('cubehost');h.innerHTML='';cubeObj=makeCube(camMap,h)}
+$('cs').innerHTML=Object.keys(CUBES).map(k=>'<option value="'+k+'">'+CUBES[k].label+'</option>').join('');$('cs').onchange=e=>{PF.cube=e.target.value;buildCube()};
+buildCube();
+````
+`PF.cube` is `'cad'` until the select changes; store it if the host keeps preferences. The Procedural Town page also ships the CSS for the `frame` style under `#cubehost`; the kit now carries the same rules under `.cube-frame`, so use the `frame` registry entry instead of copying them.
