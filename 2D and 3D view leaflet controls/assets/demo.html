@@ -200,6 +200,14 @@ function isoView(map) { map.easeTo({ bearing: 315, pitch: Math.min(map.getMaxPit
 
 /* style 1: the CAD cube (createOrientationCube, pasted above) */
 CUBES.cad = { label: 'CAD cube', make: (map, host) => createOrientationCube(map, host) };
+/* style 1b, 'frame' (v4, from Procedural_Town): the same CAD cube drawn as a see-through frame. Same zones and ring, only the paint changes, and every colour still comes from the app: faces a 7% accent wash with a 60% ink outline, zones clear until hovered (50% accent), ring and letters in ink. Scoped by a class on the host, so the CAD style is untouched. */
+(() => { const s = document.createElement('style'); s.textContent = `
+.cube-frame .oc-face{background:color-mix(in srgb,var(--acc) 7%,transparent)!important;border:1px solid color-mix(in srgb,var(--ink) 60%,transparent)!important}
+.cube-frame .oc-z{background:transparent!important;box-shadow:none!important;color:color-mix(in srgb,var(--ink) 80%,transparent)}
+.cube-frame .oc-z.hl{background:color-mix(in srgb,var(--acc) 50%,transparent)!important;color:var(--ink)}
+.cube-frame .oc-ring{border-color:color-mix(in srgb,var(--ink) 22%,transparent)!important;outline:1px solid color-mix(in srgb,var(--ink) 45%,transparent)}
+.cube-frame .oc-ring b{color:var(--ink)!important;text-shadow:none!important}`; document.head.appendChild(s); })();
+CUBES.frame = { label: 'Transparent frame', make(map, host) { host.classList.add('cube-frame'); const c = createOrientationCube(map, host); return { destroy() { host.classList.remove('cube-frame'); c.destroy(); } }; } };
 
 /* styles 2 and 3: WebGL mini scene. 'model' = flat colours, name labels, glow on the zone under the pointer, label under the cube, arrow keys.
    'showroom' = lit faces with a small second line, ISO and HOME buttons, a name tooltip. Both: 26 click zones (6 faces, 12 edges, 8 corners) and an 8-segment clickable compass ring. */
