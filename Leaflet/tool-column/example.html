@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Tool column</title><script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=(t&&t!=="system")?t:(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}</script><style>*{box-sizing:border-box}:root{--bg:#f1f3f0;--surf:#fff;--soft:#e8ece8;--tx:#1b2422;--tx2:#5a6762;--ac:#0f766e;--bd:#cdd4cf;--dg:#b42318;--ok:#17653a}
+[data-theme=dark]{--bg:#111716;--surf:#19211f;--soft:#222c29;--tx:#e5ebe8;--tx2:#9aa8a2;--ac:#4fd1c0;--bd:#33403c;--dg:#ff8d7d;--ok:#6fdc9a}
+html,body{height:100%;margin:0;overflow:hidden;font:13px/1.4 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
+button,input{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.btn{height:30px;padding:0 12px;border:1px solid var(--bd);border-radius:6px;background:var(--surf);cursor:pointer}
+.btn:hover{background:var(--soft)}.icon{width:30px;padding:0;display:inline-grid;place-items:center}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+@media(pointer:coarse){.btn,.ib,.row{min-height:44px}.icon{min-width:44px}}
+
+.stage{height:100%;position:relative;background:repeating-linear-gradient(0deg,transparent 0 39px,var(--bd) 39px 40px),repeating-linear-gradient(90deg,transparent 0 39px,var(--bd) 39px 40px)}
+.tools{position:absolute;z-index:6;top:12px;left:12px;width:40px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:4px;background:var(--surf);border:1px solid var(--bd);border-radius:8px}
+.tools hr{width:100%;border:0;border-top:1px solid var(--bd);margin:3px 0}
+.tools .btn{display:inline-flex;align-items:center;justify-content:flex-start;white-space:nowrap;width:30px;padding:0;border:1px solid transparent;position:relative}
+.tools .btn svg{margin:0 5px;flex:none}.tools .btn[aria-pressed=true]{background:var(--soft);color:var(--ac)}
+.tools .nm{display:none;padding-right:12px;font-weight:500}
+.tools .btn.ext{width:auto;z-index:5;background:var(--surf);border-color:var(--bd);box-shadow:0 2px 10px rgba(0,0,0,.28)}.tools .btn.ext .nm{display:inline}
+@media(pointer:coarse){.tools{width:54px}.tools .btn svg{margin:0 12px}}
+@media(max-width:700px){.tools .nm{display:none!important}}
+</style></head><body><div class="stage"><div class="tools" role="toolbar" aria-label="Map tools" aria-orientation="vertical" id="tl"></div></div>
+<script>const P={places:'M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12a2 2 0 100-4 2 2 0 000 4',draw:'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',link:'M10 14a4 4 0 005 0l3-3a4 4 0 00-5-5l-1 1M14 10a4 4 0 00-5 0l-3 3a4 4 0 005 5l1-1',data:'M4 6c0-2 16-2 16 0v12c0 2-16 2-16 0zM4 12c0 2 16 2 16 0',layers:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',gear:'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-2V4h-4v2L9 7 7 6 3 9l2 2v2l-2 2 3 4 2-1 2 2v2h4v-2l2-1 2 1 3-4z',search:'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',undo:'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',redo:'M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3',cmd:'M7 4a3 3 0 100 6h10a3 3 0 100-6 3 3 0 00-3 3v10a3 3 0 103-3H7a3 3 0 103 3V7a3 3 0 00-3-3z',panel:'M3 5h18v14H3zM15 5v14',locate:'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3',point:'M12 12m-3 0a3 3 0 106 0 3 3 0 10-6 0',line:'M4 19L10 8l5 7 5-10',area:'M5 6l13 2-2 11-12-3z',ruler:'M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2',imp:'M12 3v12M7 10l5 5 5-5M4 20h16',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6',sort:'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4',box:'M3 7h18v13H3zM3 7l2-3h14l2 3M10 12h4',dots:'M5 12h.01M12 12h.01M19 12h.01',back:'M15 5l-7 7 7 7',sel:'M5 3l14 8-6 2-2 6z'};
+const ic=k=>`<svg class="i" viewBox="0 0 24 24"><path d="${P[k]}"/></svg>`;
+const tl=document.getElementById('tl');
+const T=[['sel','Select'],['point','Add point'],['line','Draw line'],['area','Draw area'],'-',['ruler','Measure distance'],'-',['link','Analyse'],'-',['imp','Import']];
+tl.innerHTML=T.map(t=>t==='-'?'<hr>':`<button class="btn icon" aria-label="${t[1]}" aria-pressed="false">${ic(t[0])}<span class="nm">${t[1]}</span></button>`).join('');
+tl.onclick=e=>{const b=e.target.closest('button');if(!b)return;tl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+let cur=null,tm=0;const phone=()=>matchMedia('(max-width:700px)').matches;
+const show=b=>{clearTimeout(tm);if(cur&&cur!==b)cur.classList.remove('ext');b.classList.add('ext');cur=b};
+const hide=b=>{tm=setTimeout(()=>{b.classList.remove('ext');if(cur===b)cur=null},90)};
+tl.addEventListener('pointerover',e=>{const b=e.target.closest('.btn');if(!b||e.pointerType==='touch'||phone())return;show(b)});
+tl.addEventListener('pointerout',e=>{const b=e.target.closest('.btn');if(b&&!b.contains(e.relatedTarget))hide(b)});
+tl.addEventListener('focusin',e=>{const b=e.target.closest('.btn');if(b&&!phone()&&b.matches(':focus-visible'))show(b)});
+tl.addEventListener('focusout',e=>{const b=e.target.closest('.btn');if(b)hide(b)});
+</script></body></html>
