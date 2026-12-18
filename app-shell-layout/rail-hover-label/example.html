@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Rail with hover labels</title><script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=(t&&t!=="system")?t:(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}</script><style>*{box-sizing:border-box}:root{--bg:#f1f3f0;--surf:#fff;--soft:#e8ece8;--tx:#1b2422;--tx2:#5a6762;--ac:#0f766e;--bd:#cdd4cf;--dg:#b42318;--ok:#17653a}
+[data-theme=dark]{--bg:#111716;--surf:#19211f;--soft:#222c29;--tx:#e5ebe8;--tx2:#9aa8a2;--ac:#4fd1c0;--bd:#33403c;--dg:#ff8d7d;--ok:#6fdc9a}
+html,body{height:100%;margin:0;overflow:hidden;font:13px/1.4 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
+button,input{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.btn{height:30px;padding:0 12px;border:1px solid var(--bd);border-radius:6px;background:var(--surf);cursor:pointer}
+.btn:hover{background:var(--soft)}.icon{width:30px;padding:0;display:inline-grid;place-items:center}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+@media(pointer:coarse){.btn,.ib,.row{min-height:44px}.icon{min-width:44px}}
+
+.app{display:flex;height:100%}
+.rail{position:relative;z-index:6;width:58px;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px 0 8px 8px;background:var(--surf);border-right:1px solid var(--bd)}
+.ib{display:inline-flex;align-items:center;white-space:nowrap;width:42px;height:42px;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--tx2);cursor:pointer}
+.ib svg{margin:0 11px;flex:none}.ib[aria-current=true]{color:var(--ac)}
+.ib .nm{display:none;padding-right:14px;font-weight:500}
+.ib.ext{width:auto;z-index:5;background:var(--surf);border-color:var(--bd);box-shadow:0 2px 10px rgba(0,0,0,.28)}.ib.ext .nm{display:inline}
+.pin{margin-top:auto}
+.side{width:260px;padding:16px;background:var(--surf);border-right:1px solid var(--bd);overflow:hidden;transition:width .28s,padding .28s}.side.closed{width:0;padding:16px 0}
+.main{flex:1;padding:24px;color:var(--tx2)}
+@media(max-width:700px){.app{flex-direction:column-reverse}.rail{width:100%;height:56px;flex-direction:row;align-items:center;justify-content:space-around;padding:0;border-right:0;border-top:1px solid var(--bd)}.pin{margin:0}.side{width:100%;height:46vh;flex:none;border-top:1px solid var(--bd)}.side.closed{height:0;padding:0}.main{display:none}}
+</style></head><body><div class="app"><nav class="rail" id="rail" aria-label="Sections"></nav>
+<section class="side" id="side"><h2 id="t" style="margin:0 0 8px;font-size:15px"></h2><p>Side panel body. Click the active icon to collapse this panel.</p></section>
+<main class="main">Hover or Tab to a rail icon: that button grows right and floats over the side panel. The icon never moves.</main></div>
+<script>const P={places:'M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12a2 2 0 100-4 2 2 0 000 4',draw:'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',link:'M10 14a4 4 0 005 0l3-3a4 4 0 00-5-5l-1 1M14 10a4 4 0 00-5 0l-3 3a4 4 0 005 5l1-1',data:'M4 6c0-2 16-2 16 0v12c0 2-16 2-16 0zM4 12c0 2 16 2 16 0',layers:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',gear:'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-2V4h-4v2L9 7 7 6 3 9l2 2v2l-2 2 3 4 2-1 2 2v2h4v-2l2-1 2 1 3-4z',search:'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',undo:'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',redo:'M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3',cmd:'M7 4a3 3 0 100 6h10a3 3 0 100-6 3 3 0 00-3 3v10a3 3 0 103-3H7a3 3 0 103 3V7a3 3 0 00-3-3z',panel:'M3 5h18v14H3zM15 5v14',locate:'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3',point:'M12 12m-3 0a3 3 0 106 0 3 3 0 10-6 0',line:'M4 19L10 8l5 7 5-10',area:'M5 6l13 2-2 11-12-3z',ruler:'M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2',imp:'M12 3v12M7 10l5 5 5-5M4 20h16',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6',sort:'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4',box:'M3 7h18v13H3zM3 7l2-3h14l2 3M10 12h4',dots:'M5 12h.01M12 12h.01M19 12h.01',back:'M15 5l-7 7 7 7',sel:'M5 3l14 8-6 2-2 6z'};
+const ic=k=>`<svg class="i" viewBox="0 0 24 24"><path d="${P[k]}"/></svg>`;
+const S=[['places','Places'],['draw','Draw'],['link','Analysis'],['data','Terrain data'],['layers','Layers'],['gear','Settings']];
+const rail=document.getElementById('rail'),side=document.getElementById('side');let cur=null,tm=0,active='places';
+S.forEach(([k,n],i)=>{const b=document.createElement('button');b.className='ib'+(i==S.length-1?' pin':'');b.dataset.s=k;b.setAttribute('aria-label',n);b.innerHTML=ic(k)+'<span class="nm">'+n+'</span>';rail.append(b)});
+function mark(){rail.querySelectorAll('.ib').forEach(b=>b.setAttribute('aria-current',b.dataset.s===active));document.getElementById('t').textContent=S.find(s=>s[0]===active)[1]}mark();
+const phone=()=>matchMedia('(max-width:700px)').matches;
+const show=b=>{clearTimeout(tm);if(cur&&cur!==b)cur.classList.remove('ext');b.classList.add('ext');cur=b};
+const hide=b=>{tm=setTimeout(()=>{b.classList.remove('ext');if(cur===b)cur=null},90)};
+rail.addEventListener('click',e=>{const b=e.target.closest('.ib');if(!b)return;if(b.dataset.s===active)side.classList.toggle('closed');else{active=b.dataset.s;side.classList.remove('closed')}mark()});
+rail.addEventListener('pointerover',e=>{const b=e.target.closest('.ib');if(!b||e.pointerType==='touch'||phone())return;show(b)});
+rail.addEventListener('pointerout',e=>{const b=e.target.closest('.ib');if(b&&!b.contains(e.relatedTarget))hide(b)});
+rail.addEventListener('focusin',e=>{const b=e.target.closest('.ib');if(b&&!phone()&&b.matches(':focus-visible'))show(b)});
+rail.addEventListener('focusout',e=>{const b=e.target.closest('.ib');if(b)hide(b)});
+</script></body></html>

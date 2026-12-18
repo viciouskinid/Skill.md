@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Resizable panels</title><script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=(t&&t!=="system")?t:(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}</script><style>*{box-sizing:border-box}:root{--bg:#f1f3f0;--surf:#fff;--soft:#e8ece8;--tx:#1b2422;--tx2:#5a6762;--ac:#0f766e;--bd:#cdd4cf;--dg:#b42318;--ok:#17653a}
+[data-theme=dark]{--bg:#111716;--surf:#19211f;--soft:#222c29;--tx:#e5ebe8;--tx2:#9aa8a2;--ac:#4fd1c0;--bd:#33403c;--dg:#ff8d7d;--ok:#6fdc9a}
+html,body{height:100%;margin:0;overflow:hidden;font:13px/1.4 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
+button,input{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.btn{height:30px;padding:0 12px;border:1px solid var(--bd);border-radius:6px;background:var(--surf);cursor:pointer}
+.btn:hover{background:var(--soft)}.icon{width:30px;padding:0;display:inline-grid;place-items:center}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+@media(pointer:coarse){.btn,.ib,.row{min-height:44px}.icon{min-width:44px}}
+
+:root{--side-w:320px;--inspector-w:380px;--bottom-h:200px}
+.ws{display:flex;height:100%}
+.pn{position:relative;flex:none;background:var(--surf)}.pb{height:100%;overflow:auto;padding:12px}
+#side{width:var(--side-w);border-right:1px solid var(--bd)}#insp{width:var(--inspector-w);border-left:1px solid var(--bd)}#insp.closed{width:0}#insp.closed .pb{display:none}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+#cv{flex:1;min-height:0;display:grid;place-items:center;color:var(--tx2)}
+#bottom{height:var(--bottom-h);position:relative;flex:none;background:var(--surf);border-top:1px solid var(--bd);padding:12px}
+.h{position:absolute;z-index:3;opacity:.0;background:var(--ac)}.h:hover,.h.on,.h:focus-visible{opacity:.55}
+#side>.h{top:0;bottom:0;right:-4px;width:8px;cursor:ew-resize}#insp>.h{top:0;bottom:0;left:-4px;width:8px;cursor:ew-resize}
+#bottom>.h{left:0;right:0;top:-6px;height:12px;cursor:ns-resize}#bottom>.h::after{content:"";position:absolute;left:50%;top:4px;width:32px;height:3px;margin-left:-16px;border-radius:2px;background:var(--tx2)}
+#bottom.snap{outline:2px solid var(--ac);outline-offset:-2px}#insp.closed>.h{display:none}
+@media(max-width:900px){#insp{position:fixed;inset:0;width:100%!important;z-index:20}#insp.closed{display:none}}
+</style></head><body><div class="ws">
+<aside class="pn" id="side"><div class="pb"><b>Side panel</b><p>Drag the edge, use arrow keys (Shift = 48 px), Home/End, or double-click to reset.</p></div><div class="h" role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0"></div></aside>
+<main><div id="cv"><div><button class="btn" id="tg">Toggle properties panel</button><p id="sz"></p></div></div>
+<div id="bottom"><b>Bottom panel</b> (charts live here). Drag to the top to snap to full height; double-click toggles.<div class="h" role="separator" aria-orientation="horizontal" aria-label="Resize bottom panel" tabindex="0"></div></div></main>
+<aside class="pn" id="insp"><div class="pb"><b>Properties</b><p>Docked: the canvas shrinks instead of being covered.</p></div><div class="h" role="separator" aria-orientation="vertical" aria-label="Resize properties panel" tabindex="0"></div></aside></div>
+<script>
+const R=document.documentElement.style,$=s=>document.querySelector(s);
+const pref=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){}};
+function mk(el,o){let val=+pref(o.key)||o.def,prev=o.def;const mx=()=>Math.max(o.min,typeof o.max==='function'?o.max():o.max);
+ const set=(n,save)=>{val=Math.round(Math.max(o.min,Math.min(mx(),n)));R.setProperty(o.v,val+'px');el.setAttribute('aria-valuenow',val);el.setAttribute('aria-valuemin',o.min);el.setAttribute('aria-valuemax',mx());if(save)pref(o.key,val)};
+ const X=o.axis==='x';let st,s0;set(val);
+ el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);el.classList.add('on');st=X?e.clientX:e.clientY;s0=val;e.preventDefault()};
+ el.onpointermove=e=>{if(!el.hasPointerCapture(e.pointerId))return;set(s0+((X?e.clientX:e.clientY)-st)*o.sign);
+  if(o.snap){const t=$('main').getBoundingClientRect().top,full=e.clientY-t<28;$('#bottom').classList.toggle('snap',full);if(full)set(mx())}};
+ el.onpointerup=e=>{el.classList.remove('on');$('#bottom').classList.remove('snap');if(val!==o.min||true)pref(o.key,val)};
+ el.onkeydown=e=>{const s=e.shiftKey?48:16,k=e.key;let d=0;
+  if(k==='Home')return set(o.min,1);if(k==='End')return set(mx(),1);
+  if(X)d=k==='ArrowRight'?1:k==='ArrowLeft'?-1:0;else d=k==='ArrowDown'?1:k==='ArrowUp'?-1:0;
+  if(d){e.preventDefault();set(val+d*o.sign*s,1)}};
+ el.ondblclick=()=>{if(o.snap){if(val>=mx()-1)set(prev,1);else{prev=val;set(mx(),1)}}else set(o.def,1)};
+ addEventListener('resize',()=>set(val));}
+mk($('#side>.h'),{v:'--side-w',axis:'x',sign:1,min:220,max:()=>Math.min(600,innerWidth*.5),def:320,key:'sideW'});
+mk($('#insp>.h'),{v:'--inspector-w',axis:'x',sign:-1,min:320,max:560,def:380,key:'inspW'});
+mk($('#bottom>.h'),{v:'--bottom-h',axis:'y',sign:-1,min:150,max:()=>$('main').clientHeight,def:200,key:'botH',snap:1});
+$('#tg').onclick=()=>$('#insp').classList.toggle('closed');
+new ResizeObserver(()=>{$('#sz').textContent='Canvas re-measured: '+$('#cv').clientWidth+' × '+$('#cv').clientHeight}).observe($('#cv'));
+</script></body></html>
