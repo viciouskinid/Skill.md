@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terrain data preview: elevation, OSM, routes, 1″ and 3″ coverage</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#18232c;--paper:#f2f4f1;--card:#fff;--line:#cfd6d1;--muted:#5b6770;--rail:#18232c;
+--srtm:#2a8fb5;--vf3:#a0522d;--lidar:#0c8a8f;--national:#3b64c4;--topo:#d08a1e;--usgs:#4f9a3a;--cop:#7a5cc7;--ga:#c4452d;--pick:#e5487f;
+--pw:340px;--font:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 var(--font);color:var(--ink);background:var(--paper);display:grid;grid-template-columns:58px var(--pw) 1fr;overflow:hidden}
+body.collapsed{--pw:0px}
+/* rail */
+#rail{width:58px;background:var(--rail);display:flex;flex-direction:column;align-items:flex-start;padding:8px 0 8px 8px;gap:4px;position:relative;z-index:6}
+.ib{position:relative;display:inline-flex;align-items:center;width:42px;height:42px;padding:0;border:1px solid transparent;border-radius:8px;background:transparent;color:#c3cec7;white-space:nowrap;cursor:pointer;font:inherit}
+.ib svg{width:18px;height:18px;margin:0 11px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib .nm{display:none}
+.ib.ext{width:auto;z-index:5;background:var(--card);border-color:var(--line);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.28)}
+.ib.ext .nm{display:inline;padding-right:14px;font-weight:500}
+.ib[aria-current="true"]{color:var(--pick)}
+.ib.last{margin-top:auto}
+.ib:focus-visible{outline:2px solid var(--pick);outline-offset:1px}
+.ib.busy::after{content:"";position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--pick);box-shadow:0 0 0 2px var(--rail);animation:pulse 1s ease-in-out infinite}
+.ib.ext.busy::after{box-shadow:0 0 0 2px var(--card)}
+@keyframes pulse{50%{transform:scale(.55);opacity:.6}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fetch{display:flex;gap:8px;align-items:center;background:#fff6dc;border:1px solid #e3c981;border-radius:6px;padding:6px 9px;margin:8px 0;font-size:13px}
+.fetch[hidden]{display:none}
+.spin{width:14px;height:14px;flex:none;border:2px solid #d9b45a;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){.ib.busy::after,.spin{animation:none}}
+/* panel */
+#panel{width:var(--pw);overflow:hidden;border-right:1px solid var(--line);background:var(--paper)}
+body.collapsed #panel{border-right:0}
+.pin{width:340px;height:100%;overflow-y:auto;padding:16px 16px 28px}
+h1{font-size:17px;line-height:1.25;margin:0 0 4px;font-weight:600}
+h2{font-size:13px;font-weight:600;margin:18px 0 8px}
+p{margin:0 0 8px}
+.sub{color:var(--muted);font-size:13px}
+.small{font-size:12px;color:var(--muted)}
+#map{height:100%;width:100%;background:#dfe5e0}
+.row{display:flex;align-items:center;gap:8px;padding:3px 0}
+.row label{flex:1;cursor:pointer}
+.sw{width:14px;height:14px;border-radius:3px;border:2px solid;flex:none}
+select,input[type=range],input[type=text],input[type=number]{width:100%;font:inherit}
+select,input[type=text],input[type=number]{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+button.b,.btn{font:inherit;padding:7px 12px;border:1px solid var(--ink);border-radius:6px;background:var(--ink);color:#fff;cursor:pointer;display:inline-block}
+button.b.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.b:disabled{opacity:.45;cursor:default}
+.b:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
+a{color:#1f5fa8}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.card .code{font:600 22px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em}
+.card ul{margin:8px 0 0;padding:0;list-style:none}
+.card li{padding:3px 0;border-top:1px solid #edf0ed;word-break:break-word}
+.card li:first-child{border-top:0}
+.tag{display:inline-block;padding:0 6px;border-radius:9px;font-size:12px;color:#fff}
+#drop{border:1.5px dashed #8a968f;border-radius:8px;padding:14px;text-align:center;background:var(--card)}
+#drop.over{border-color:var(--pick);background:#fff4f8}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px}
+.tile b{font:600 15px ui-monospace,Menlo,Consolas,monospace}
+.tile dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0}
+.tile dt{color:var(--muted)}.tile dd{margin:0}
+.warn{color:#8a4b00}.good{color:#1d6b3a}
+.acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.acts button{padding:3px 9px;font-size:12px}
+.res{list-style:none;margin:8px 0 0;padding:0}
+.res li{border-top:1px solid var(--line)}
+.res button{all:unset;display:block;width:100%;padding:7px 2px;cursor:pointer}
+.res button:hover,.res button:focus-visible{background:#e8ece8}
+#status{position:absolute;left:0;bottom:0;width:340px}
+.tabs{display:flex;gap:4px;margin:8px 0 12px;border-bottom:1px solid var(--line)}
+.tabs button{font:inherit;padding:6px 14px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;background:transparent;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);border-color:var(--line);font-weight:600}
+.tabs button:focus-visible{outline:2px solid var(--pick);outline-offset:-2px}
+[hidden]{display:none!important}
+.pixels .leaflet-image-layer{image-rendering:pixelated}
+.leaflet-tooltip{font:12px/1.35 var(--font)}
+svg.prof{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:6px}
+@media(max-width:700px){
+ body{display:block}
+ #rail{position:fixed;left:0;right:0;bottom:0;width:auto;height:56px;flex-direction:row;align-items:center;justify-content:space-around;padding:0 6px;z-index:1200}
+ .ib.last{margin-top:0}
+ #map{position:fixed;inset:0 0 56px 0;height:auto}
+ #panel{position:fixed;left:0;right:0;bottom:56px;width:auto;height:48vh;z-index:1100;border-top:1px solid var(--line);border-right:0}
+ body.collapsed #panel{height:0;border-top:0}
+ .pin{width:auto}
+}
+</style>
+</head>
+<body>
+<nav id="rail" aria-label="Sections"></nav>
+<div id="panel"><div class="pin">
+
+<section data-s="places" hidden>
+  <h1>Places</h1><div class="fetch" data-f="places" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span><span class="ft"></span></div>
+  <p class="sub">Search a place name, or type coordinates as <code>lat, lon</code>. Uses Nominatim, then Photon.</p>
+  <form id="sf" style="display:flex;gap:6px"><input type="text" id="q" placeholder="Mount Buller, or -37.14, 146.45" aria-label="Search"><button class="b" type="submit">Search</button></form>
+  <ul class="res" id="sres"></ul>
+</section>
+
+<section data-s="route" hidden>
+  <h1>Route</h1><div class="fetch" data-f="route" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span><span class="ft"></span></div>
+  <p class="sub">OSRM route between two map clicks, with a corridor box and an elevation profile from the terrain tiles.</p>
+  <div class="row"><label for="rprof" class="small" style="flex:none">Profile</label><select id="rprof"><option value="car">Car</option><option value="bike">Bike</option><option value="foot">Foot</option></select></div>
+  <div class="row"><label for="buf" class="small" style="flex:none">Corridor, km either side</label><input type="number" id="buf" value="2" min="0.1" max="50" step="0.5" style="width:80px"></div>
+  <div class="acts"><button class="b" id="rpick">Pick start and end</button><button class="b ghost" id="rclear">Clear</button></div>
+  <p class="small" id="rhelp" style="margin-top:8px">Press the button, then click the start and the end on the map.</p>
+  <div id="rinfo"></div>
+</section>
+
+<section data-s="terrain" hidden>
+  <h1>Terrain</h1><div class="fetch" data-f="terrain" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span><span class="ft"></span></div>
+  <p class="sub">Terrarium elevation tiles drawn as relief or hillshade, and HGT files you load or fetch.</p>
+  <p class="small"><b>Where to get HGT:</b> click a cell in Coverage and use <i>Fetch</i> for a 1″ file straight from AWS, or
+  <a href="https://viewfinderpanoramas.org/Coverage%20map%20viewfinderpanoramas_org3.htm" target="_blank" rel="noopener">open the Viewfinder coverage map</a> to pick a region and download its 3″ zip, then drop it here.</p>
+  <div class="row"><label><input type="checkbox" id="T-on"> Elevation tiles (Mapzen/Tilezen on AWS)</label></div>
+  <label class="small" for="tmode">Shading</label>
+  <select id="tmode"><option value="relief">Relief: colour by height plus hillshade</option><option value="shade">Hillshade only</option></select>
+  <p class="small" style="margin-top:6px" id="elevOut">Click the map for the height at that point.</p>
+  <h2>Preview an HGT file</h2>
+  <div id="drop">
+    <p style="margin-bottom:8px">Drop <b>.hgt</b>, <b>.hgt.gz</b> or a Viewfinder <b>.zip</b> anywhere on the page</p>
+    <label class="btn" tabindex="0" id="pick">Choose files<input id="file" type="file" accept=".hgt,.gz,.zip" multiple hidden></label>
+  </div>
+  <div style="margin-top:10px"><label class="small" for="mode">HGT shading</label>
+  <select id="mode"><option value="relief">Relief: colour by height plus hillshade</option><option value="shade">Hillshade only</option><option value="voids">Voids highlighted</option></select></div>
+  <div id="tiles"></div>
+</section>
+
+<section data-s="coverage" hidden>
+  <h1>Coverage</h1><div class="fetch" data-f="coverage" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span><span class="ft"></span></div>
+  <div class="tabs" role="tablist" aria-label="Resolution"><button type="button" role="tab" id="ct1" aria-selected="true" aria-controls="cov1" data-ct="1">1″ (30 m)</button><button type="button" role="tab" id="ct3" aria-selected="false" aria-controls="cov3" tabindex="-1" data-ct="3">3″ (90 m)</button></div>
+  <div id="cov1" role="tabpanel" aria-labelledby="ct1">
+  <p class="sub">1″ is about 30 m between samples. Click the map to look up any 1° cell. The 3″ tab shows the 90 m sets.</p>
+  <div class="row"><span class="sw" style="background:var(--cop);border-color:var(--cop)"></span><label><input type="checkbox" id="L-cop" checked> Copernicus GLO-30, 30 m, global land</label></div>
+  <div class="row"><span class="sw" style="background:var(--srtm);border-color:var(--srtm)"></span><label><input type="checkbox" id="L-srtm1" checked> NASA SRTM 1″, about 30 m, 56°S to 60°N (all of South America except the far south)</label></div>
+  <div class="row"><span class="sw" style="background:var(--ga);border-color:var(--ga)"></span><label><input type="checkbox" id="L-ga" checked> Geoscience Australia 1″ SRTM-derived, about 30 m</label></div>
+  <div class="row"><span class="sw" style="background:var(--usgs);border-color:var(--usgs)"></span><label><input type="checkbox" id="L-usgs" checked> USGS 3DEP, 10 m (1 m in places), USA</label></div>
+  <div class="row"><span class="sw" style="background:var(--lidar);border-color:var(--lidar)"></span><label><input type="checkbox" id="L-lidar" checked> Viewfinder 1″, LiDAR-based, 1–2 m</label></div>
+  <div class="row"><span class="sw" style="background:var(--national);border-color:var(--national)"></span><label><input type="checkbox" id="L-national" checked> Viewfinder 1″, national DEMs, 8–10 m</label></div>
+  <div class="row"><span class="sw" style="background:var(--topo);border-color:var(--topo)"></span><label><input type="checkbox" id="L-topo" checked> Viewfinder 1″, topographic or SRTM-based, about 30 m</label></div>
+  <p class="small" style="margin-top:6px">Viewfinder, USGS and Australia areas are rough rectangles from published descriptions. They include sea and gaps, so use the official maps for exact tiles:
+  <a href="https://viewfinderpanoramas.org/dem1.html" target="_blank" rel="noopener">Viewfinder 1″</a>,
+  <a href="https://viewfinderpanoramas.org/dem3.html" target="_blank" rel="noopener">Viewfinder 3″</a>.</p>
+  <p class="small" id="copStatus">Reading the Copernicus tile list…</p>
+  </div>
+  <div id="cov3" role="tabpanel" aria-labelledby="ct3" hidden>
+  <p class="sub">3″ is about 90 m between samples (1201 × 1201 per 1° cell). It is what most free HGT downloads are. Click the map to look up any 1° cell.</p>
+  <div class="row"><span class="sw" style="background:var(--srtm);border-color:var(--srtm)"></span><label><input type="checkbox" id="L-srtm3" checked> NASA SRTM 3″, void-filled, 56°S to 60°N</label></div>
+  <div class="row"><span class="sw" style="background:var(--vf3);border-color:var(--vf3)"></span><label><input type="checkbox" id="L-vf3" checked> Viewfinder 3″ beyond SRTM (north of 60°N, south of 56°S)</label></div>
+  <div class="row"><span class="sw" style="background:var(--cop);border-color:var(--cop)"></span><label><input type="checkbox" id="L-cop90"> Copernicus GLO-90 outline, 90 m, near-global land</label></div>
+  <p class="small" style="margin-top:6px">Viewfinder 3″ covers the whole world: SRTM with voids and errors filled from other sources, so it also differs from NASA SRTM inside the blue area. The brown strips are rough extents. Use the official maps for exact tiles:
+  <a href="https://viewfinderpanoramas.org/Coverage%20map%20viewfinderpanoramas_org3.htm" target="_blank" rel="noopener">Viewfinder 3″ coverage map</a>,
+  <a href="https://viewfinderpanoramas.org/dem3.html" target="_blank" rel="noopener">3″ downloads</a>.</p>
+  </div>
+  <h2>Selected 1° cell</h2>
+  <div class="card" id="cell"><p class="sub" style="margin:0">Click anywhere on the map.</p></div>
+</section>
+
+<section data-s="osm" hidden>
+  <h1>OSM features</h1><div class="fetch" data-f="osm" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span><span class="ft"></span></div>
+  <p class="sub">OpenStreetMap ways from the Overpass API, drawn on the map and exportable as <code>.osm.pbf</code>.</p>
+  <label class="small" for="feat">Feature type</label>
+  <select id="feat"><option value="highway">Roads and paths</option><option value="building">Buildings</option><option value="waterway">Waterways</option><option value="water">Water bodies</option></select>
+  <div class="acts" style="margin-top:8px"><button class="b" id="rdView">Load roads in view</button><button class="b ghost" id="rdRoute" disabled>Load roads along route</button></div>
+  <p class="small" style="margin-top:8px">View loads need an area under 0.05 square degrees (about 20 km across), or 0.01 for buildings. Route loads use the corridor from the Route section.</p>
+  <div class="acts"><button class="b" id="rdPbf" disabled>Save .osm.pbf</button><button class="b ghost" id="rdClear" disabled>Clear</button></div>
+  <p class="small" id="rdInfo" style="margin-top:8px"></p>
+  <p class="small">Buildings and water include multipolygon relations (courtyards, lakes with islands). Roads and waterways are ways only, so route relations such as bus routes are left out. The .osm.pbf carries nodes, ways and relations, without version or timestamp metadata.</p>
+  <h2>Bigger areas as .osm.pbf</h2>
+  <p class="small"><a id="sliceLink" href="https://slice.openstreetmap.us/#0/0/0" target="_blank" rel="noopener">Open this view in SliceOSM</a>: draw a box or polygon and download a fresh extract with relations (up to about 100 million nodes). It also has an API.
+  <a href="https://download.geofabrik.de/" target="_blank" rel="noopener">Geofabrik</a> has ready-made regions. Buildings only: filter an extract with <code>osmium tags-filter</code>, or stream Overture Maps buildings (GeoParquet) with the <code>overturemaps</code> tool.</p>
+</section>
+
+<section data-s="layers" hidden>
+  <h1>Layers</h1>
+  <label class="small" for="base">Base map</label>
+  <select id="base"><option value="light">Light grey</option><option value="img">Satellite imagery</option><option value="topo">OpenTopoMap</option></select>
+  <h2>Visible</h2>
+  <div class="row"><label><input type="checkbox" id="V-roads" checked> OSM roads</label></div>
+  <div class="row"><label><input type="checkbox" id="V-route" checked> Route and corridor</label></div>
+  <div class="row"><label><input type="checkbox" id="V-hgt" checked> HGT previews</label></div>
+  <h2>Opacity</h2>
+  <label class="small" for="opT">Elevation tiles</label><input id="opT" type="range" min="20" max="100" value="75">
+  <label class="small" for="opH">HGT previews</label><input id="opH" type="range" min="30" max="100" value="90">
+  <p class="small" style="margin-top:10px">Attribution: © OpenStreetMap contributors (ODbL); Esri, Maxar, Earthstar Geographics; Terrain: Mapzen/Tilezen via AWS Open Data (3DEP, SRTM, GMTED2010, ETOPO1); Copernicus DEM; Geoscience Australia.</p>
+</section>
+
+<section data-s="settings" hidden>
+  <h1>Settings</h1>
+  <label class="small" for="ve">Vertical exaggeration for shading</label>
+  <input id="ve" type="range" min="1" max="5" step="0.5" value="2"><p class="small" id="veV">2×</p>
+  <div class="row"><label><input type="checkbox" id="pix"> Show raw pixels when zoomed in (HGT previews)</label></div>
+  <h2>Share this view</h2>
+  <p class="small">The link reopens this map position, base map, layers, picked cell, route endpoints and feature type. HGT files you loaded and OSM features you fetched are not included.</p>
+  <div style="display:flex;gap:6px"><input type="text" id="shareUrl" readonly aria-label="Link to this view"><button class="b" id="copyLink" type="button">Copy</button></div>
+  <div class="acts" style="margin-top:12px"><button class="b ghost" id="home">Reset view</button></div>
+</section>
+
+<p class="small" id="msg" role="status" style="margin-top:14px"></p>
+</div></div>
+<div id="map" role="application" aria-label="Data map"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+/*PBF-WRITER-START*/
+// OSM .osm.pbf writer (nodes, ways, relations), from scripts/osm_pbf_writer.js
+window.toPBF=(function(){
+const enc=new TextEncoder();
+const vi=n=>{const o=[];while(n>=128){o.push(n%128+128);n=Math.floor(n/128)}o.push(n);return o};
+const zz=n=>n>=0?n*2:-n*2-1;
+const ld=(f,a)=>[...vi(f*8+2),...vi(a.length),...a], vf=(f,n)=>[...vi(f*8),...vi(n)];
+const sf=(f,s)=>ld(f,[...enc.encode(s)]), pk=(f,a)=>ld(f,a.flatMap(vi));
+function stbl(){const m=new Map([['',0]]),l=[''];return{id:s=>{s=String(s);if(!m.has(s)){m.set(s,l.length);l.push(s)}return m.get(s)},bytes:()=>l.flatMap(x=>ld(1,[...enc.encode(x)]))}}
+const zl=async u=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+async function blk(type,data){
+  const u=Uint8Array.from(data),z=await zl(u),body=Uint8Array.from([...vf(2,u.length),...ld(3,[...z])]);
+  const hd=Uint8Array.from([...sf(1,type),...vf(3,body.length)]),l=new Uint8Array(4);new DataView(l.buffer).setUint32(0,hd.length);return[l,hd,body];
+}
+function nodeBlock(ns){
+  const s=stbl(),id=[],la=[],lo=[],kv=[];let pi=0,pa=0,po=0,any=false;
+  for(const n of ns){id.push(zz(n.id-pi));pi=n.id;const a=Math.round(n.lat*1e7),o=Math.round(n.lon*1e7);
+    la.push(zz(a-pa));pa=a;lo.push(zz(o-po));po=o;
+    if(n.tags){any=true;for(const k in n.tags)kv.push(s.id(k),s.id(n.tags[k]))}kv.push(0)}
+  const dense=[...pk(1,id),...pk(8,la),...pk(9,lo),...(any?pk(10,kv):[])];
+  return[...ld(1,s.bytes()),...ld(2,ld(2,dense))];
+}
+function wayBlock(ws){
+  const s=stbl();let g=[];
+  for(const w of ws){const k=[],v=[];for(const t in w.tags||{}){k.push(s.id(t));v.push(s.id(w.tags[t]))}
+    let p=0;const r=w.nodes.map(n=>{const d=zz(n-p);p=n;return d});
+    g=g.concat(ld(3,[...vf(1,w.id),...pk(2,k),...pk(3,v),...pk(8,r)]))}
+  return[...ld(1,s.bytes()),...ld(2,g)];
+}
+function relBlock(rs){
+  const s=stbl();let g=[];
+  for(const r of rs){const k=[],v=[];for(const t in r.tags||{}){k.push(s.id(t));v.push(s.id(r.tags[t]))}
+    const roles=[],mem=[],types=[];let p=0;
+    for(const m of r.members||[]){roles.push(s.id(m.role||''));mem.push(zz(m.ref-p));p=m.ref;types.push(m.type=='node'?0:m.type=='way'?1:2)}
+    g=g.concat(ld(4,[...vf(1,r.id),...pk(2,k),...pk(3,v),...pk(8,roles),...pk(9,mem),...pk(10,types)]))}
+  return[...ld(1,s.bytes()),...ld(2,g)];
+}
+async function toPBF(els,b){
+  const ns=els.filter(e=>e.type=='node').sort((a,c)=>a.id-c.id),ws=els.filter(e=>e.type=='way').sort((a,c)=>a.id-c.id),rs=els.filter(e=>e.type=='relation').sort((a,c)=>a.id-c.id),parts=[];
+  const bb=ld(1,[...vf(1,zz(Math.round(b[1]*1e9))),...vf(2,zz(Math.round(b[3]*1e9))),...vf(3,zz(Math.round(b[2]*1e9))),...vf(4,zz(Math.round(b[0]*1e9)))]);
+  parts.push(...await blk('OSMHeader',[...bb,...sf(4,'OsmSchema-V0.6'),...sf(4,'DenseNodes'),...sf(16,'Terrain-OSM-Explorer')]));
+  for(let i=0;i<ns.length;i+=8000)parts.push(...await blk('OSMData',nodeBlock(ns.slice(i,i+8000))));
+  for(let i=0;i<ws.length;i+=4000)parts.push(...await blk('OSMData',wayBlock(ws.slice(i,i+4000))));
+  for(let i=0;i<rs.length;i+=2000)parts.push(...await blk('OSMData',relBlock(rs.slice(i,i+2000))));
+  return new Blob(parts,{type:'application/octet-stream'});
+}
+
+return toPBF;})();
+/*PBF-WRITER-END*/
+</script>
+<script>
+/*PURE-START*/
+const VOID=-32768;
+function parseHgtName(name){const m=/([NS])(\d{1,2})([EW])(\d{1,3})/i.exec(name);if(!m)return null;
+  return{lat:(m[1].toUpperCase()=='S'?-1:1)*+m[2],lon:(m[3].toUpperCase()=='W'?-1:1)*+m[4]}}
+function cellName(lat,lon){return(lat<0?'S':'N')+String(Math.abs(lat)).padStart(2,'0')+(lon<0?'W':'E')+String(Math.abs(lon)).padStart(3,'0')}
+function copName(lat,lon){return'Copernicus_DSM_COG_10_'+(lat<0?'S':'N')+String(Math.abs(lat)).padStart(2,'0')+'_00_'+(lon<0?'W':'E')+String(Math.abs(lon)).padStart(3,'0')+'_00_DEM'}
+function readHgt(buf){const n=Math.round(Math.sqrt(buf.byteLength/2));
+  if(n<3||n*n*2!==buf.byteLength)throw new Error('not a square 16-bit HGT ('+buf.byteLength+' bytes)');
+  const dv=new DataView(buf),z=new Int16Array(n*n);for(let i=0;i<z.length;i++)z[i]=dv.getInt16(i*2,false);return{n,z}}
+function stats(z){let mn=1e9,mx=-1e9,sum=0,c=0,v=0,zero=0;
+  for(let i=0;i<z.length;i++){const q=z[i];if(q===VOID){v++;continue}if(q<mn)mn=q;if(q>mx)mx=q;sum+=q;c++;if(q===0)zero++}
+  return{min:c?mn:0,max:c?mx:0,mean:c?sum/c:0,voids:v,zero,valid:c}}
+function upsampleCheck(z,n){if(n<301)return null;const f=3,cnt=[0,0,0],tot=[0,0,0],rs=Math.max(1,Math.floor(n/300));
+  for(let i=0;i<n;i+=rs){const o=i*n;for(let j=1;j<n-1;j++){const a=z[o+j-1],b=z[o+j],c=z[o+j+1];
+    if(a===VOID||b===VOID||c===VOID)continue;const p=j%f;tot[p]++;if(Math.abs(a-2*b+c)<=1)cnt[p]++}}
+  const r=cnt.map((x,i)=>tot[i]?x/tot[i]:0),s=[...r].sort((x,y)=>x-y);
+  const bilinear=s[0]<0.5*s[1]&&s[1]>0.85;
+  const nearest=s[2]>0.85&&s[1]<0.4*s[2]&&s[0]<0.4*s[2];
+  return(bilinear||nearest)?{kind:bilinear?'interpolated':'repeated',ratios:r}:{kind:null,ratios:r}}
+const RAMP=[[0,[47,111,78]],[.25,[138,165,90]],[.5,[214,194,122]],[.75,[164,123,82]],[1,[244,241,234]]];
+function ramp(t){t=t<0?0:t>1?1:t;for(let k=1;k<RAMP.length;k++){if(t<=RAMP[k][0]){const[a,ca]=RAMP[k-1],[b,cb]=RAMP[k],u=(t-a)/(b-a);
+  return[ca[0]+(cb[0]-ca[0])*u,ca[1]+(cb[1]-ca[1])*u,ca[2]+(cb[2]-ca[2])*u]}}return RAMP[4][1]}
+const AZ=315*Math.PI/180,ALT=45*Math.PI/180,LX=Math.sin(AZ)*Math.cos(ALT),LY=Math.cos(AZ)*Math.cos(ALT),LZ=Math.sin(ALT);
+function shadeOf(dx,dy){return Math.max(0,(-dx*LX-dy*LY+LZ)/Math.sqrt(dx*dx+dy*dy+1))}
+function renderRGBA(z,n,lat0,mode,st,ve){ve=ve||2;
+  const out=new Uint8ClampedArray(n*n*4),rad=Math.PI/180,cx=111320*Math.cos((lat0+.5)*rad)/(n-1),cy=110574/(n-1);
+  const span=Math.max(1,st.max-st.min);
+  for(let i=0;i<n;i++){const i0=i>0?i-1:i,i1=i<n-1?i+1:i;
+    for(let j=0;j<n;j++){const j0=j>0?j-1:j,j1=j<n-1?j+1:j,c=z[i*n+j],o=(i*n+j)*4;
+      if(c===VOID){if(mode==='voids'){out[o]=224;out[o+1]=38;out[o+2]=143;out[o+3]=255}else{out[o+3]=0}continue}
+      let w=z[i*n+j0],e=z[i*n+j1],no=z[i0*n+j],so=z[i1*n+j];
+      if(w===VOID)w=c;if(e===VOID)e=c;if(no===VOID)no=c;if(so===VOID)so=c;
+      const sh=shadeOf(ve*(e-w)/((j1-j0)*cx),ve*(no-so)/((i1-i0)*cy));
+      let r,g,b;
+      if(mode==='relief'){if(c===0){r=79;g=143;b=181}else{const col=ramp((c-st.min)/span),k=.45+.75*sh;r=col[0]*k;g=col[1]*k;b=col[2]*k}}
+      else{const k=40+215*sh;r=g=b=k}
+      out[o]=r;out[o+1]=g;out[o+2]=b;out[o+3]=255}}
+  return out}
+// ---- Terrarium tiles ----
+function decodeTerrarium(r,g,b,a){return a===0?null:r*256+g+b/256-32768}
+function lon2x(lon,z){return(lon+180)/360*2**z}
+function lat2y(lat,z){const r=lat*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z}
+function tileCenterLat(y,z){return Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**z)))*180/Math.PI}
+function cellMetres(lat,z){return 40075016.686*Math.cos(lat*Math.PI/180)/(256*2**z)}
+function renderTerrarium(px,size,cell,mode,ve){ve=ve||2;
+  const e=new Float32Array(size*size);
+  for(let i=0;i<e.length;i++){const o=i*4;e[i]=px[o+3]?px[o]*256+px[o+1]+px[o+2]/256-32768:0}
+  const out=new Uint8ClampedArray(size*size*4);
+  for(let i=0;i<size;i++){const i0=i>0?i-1:i,i1=i<size-1?i+1:i;
+    for(let j=0;j<size;j++){const j0=j>0?j-1:j,j1=j<size-1?j+1:j,c=e[i*size+j],o=(i*size+j)*4;
+      const sh=shadeOf(ve*(e[i*size+j1]-e[i*size+j0])/((j1-j0)*cell),ve*(e[i0*size+j]-e[i1*size+j])/((i1-i0)*cell));
+      let r,g,b;
+      if(mode==='shade'){const k=40+215*sh;r=g=b=k}
+      else if(c<=0){const k=.85+.15*sh;r=79*k;g=143*k;b=181*k}
+      else{const col=ramp(c/3000),k=.45+.75*sh;r=col[0]*k;g=col[1]*k;b=col[2]*k}
+      out[o]=r;out[o+1]=g;out[o+2]=b;out[o+3]=255}}
+  return out}
+// ---- geometry helpers ----
+function haversine(a,b){const R=6371008.8,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,
+  h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function sampleRoute(c,n){const cum=[0];for(let i=1;i<c.length;i++)cum.push(cum[i-1]+haversine(c[i-1],c[i]));
+  const total=cum[cum.length-1],pts=[],dist=[];let k=1;
+  for(let s=0;s<n;s++){const d=total*s/(n-1);while(k<c.length-1&&cum[k]<d)k++;
+    const seg=cum[k]-cum[k-1]||1,u=Math.min(1,Math.max(0,(d-cum[k-1])/seg));
+    pts.push([c[k-1][0]+(c[k][0]-c[k-1][0])*u,c[k-1][1]+(c[k][1]-c[k-1][1])*u]);dist.push(d)}
+  return{pts,dist,total}}
+function decimate(a,max){if(a.length<=max)return a;const o=[],st=(a.length-1)/(max-1);for(let i=0;i<max;i++)o.push(a[Math.round(i*st)]);return o}
+function parseLatLon(t){const m=/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(t||'');if(!m)return null;
+  const lat=+m[1],lon=+m[2];return Math.abs(lat)<=90&&Math.abs(lon)<=180?{lat,lon}:null}
+function bboxArea(b){return(b[2]-b[0])*(b[3]-b[1])}
+function corridorBox(c,km){let s=90,w=180,n=-90,e=-180;for(const p of c){if(p[0]<s)s=p[0];if(p[0]>n)n=p[0];if(p[1]<w)w=p[1];if(p[1]>e)e=p[1]}
+  const dLat=km/110.574,dLon=km/(111.32*Math.cos((s+n)/2*Math.PI/180));return[s-dLat,w-dLon,n+dLat,e+dLon]}
+function qBody(w,r){return r?'('+w+';'+r+';);(._;>>;);out body;':w+';(._;>;);out body;'}
+function overpassWays(b,filter,rels){const f=filter||'highway',bb='('+b.map(x=>x.toFixed(6)).join(',')+')';
+  return'[out:json][timeout:180];'+qBody('way['+f+']'+bb,rels?'rel['+f+']'+bb:null)}
+function overpassAround(c,r,filter,rels){const f=filter||'highway',a='(around:'+Math.round(r)+','+decimate(c,120).map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',')+')';
+  return'[out:json][timeout:180];'+qBody('way['+f+']'+a,rels?'rel['+f+']'+a:null)}
+function isFeature(t){return!!t&&!!(t.building||t.waterway||t.natural==='water'||t.highway)}
+function assembleRings(segs){const eq=(a,b)=>a[0]===b[0]&&a[1]===b[1],rings=[],pool=segs.filter(x=>x.length>1).map(x=>x.slice());
+  while(pool.length){let ring=pool.pop();
+    for(let g=0;g<10000;g++){if(ring.length>3&&eq(ring[0],ring[ring.length-1]))break;
+      const end=ring[ring.length-1];let f=-1,rev=false;
+      for(let i=0;i<pool.length;i++){if(eq(pool[i][0],end)){f=i;break}if(eq(pool[i][pool[i].length-1],end)){f=i;rev=true;break}}
+      if(f<0)break;let nx=pool.splice(f,1)[0];if(rev)nx=nx.reverse();ring=ring.concat(nx.slice(1))}
+    if(ring.length>3&&eq(ring[0],ring[ring.length-1]))rings.push(ring)}
+  return rings}
+function pointInRing(p,r){let ins=false;for(let i=0,j=r.length-1;i<r.length;j=i++){
+  if((r[i][0]>p[0])!==(r[j][0]>p[0])&&p[1]<(r[j][1]-r[i][1])*(p[0]-r[i][0])/(r[j][0]-r[i][0])+r[i][1])ins=!ins}return ins}
+function relationPolys(rel,wc){const o=[],h=[];for(const m of rel.members||[]){if(m.type!=='way')continue;const c=wc.get(m.ref);if(!c)continue;(m.role==='inner'?h:o).push(c)}
+  const outers=assembleRings(o),inners=assembleRings(h);return outers.map(r=>[r,...inners.filter(x=>pointInRing(x[0],r))])}
+function profileSvg(es,totalM){const v=es.filter(x=>x!=null);if(v.length<2)return'';
+  const W=300,H=90,pl=34,pr=6,pt=8,pb=18,mn=Math.min(...v),mx=Math.max(...v),sp=Math.max(1,mx-mn),
+  X=i=>pl+(W-pl-pr)*i/(es.length-1),Y=e=>pt+(H-pt-pb)*(1-(e-mn)/sp);
+  let d='';es.forEach((e,i)=>{if(e!=null)d+=(d?'L':'M')+X(i).toFixed(1)+' '+Y(e).toFixed(1)});
+  return'<svg class="prof" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Elevation profile"><path d="'+d+'" fill="none" stroke="#18232c" stroke-width="1.5"/>'+
+  '<text x="2" y="'+(pt+4)+'" font-size="9" fill="#5b6770">'+Math.round(mx)+' m</text><text x="2" y="'+(H-pb)+'" font-size="9" fill="#5b6770">'+Math.round(mn)+' m</text>'+
+  '<text x="'+pl+'" y="'+(H-4)+'" font-size="9" fill="#5b6770">0</text><text x="'+(W-pr)+'" y="'+(H-4)+'" font-size="9" text-anchor="end" fill="#5b6770">'+(totalM/1000).toFixed(1)+' km</text></svg>'}
+/*PURE-END*/
+
+// ---------- coverage data (approximate rectangles: [south, west, north, east]) ----------
+const VF=[
+ {n:'Alps',b:[43.5,5.5,48.5,16.5],c:'topo',t:'continuous 1″ coverage, resampled from national and topographic sources'},
+ {n:'Pyrenees',b:[42.0,-2.0,43.5,3.4],c:'topo',t:'continuous 1″ coverage'},
+ {n:'Norway',b:[57.9,4.4,71.2,31.2],c:'lidar',t:'1–2 m LiDAR'},
+ {n:'Sweden',b:[55.3,10.9,69.1,24.2],c:'lidar',t:'1–2 m LiDAR'},
+ {n:'Finland',b:[59.7,19.0,70.1,31.6],c:'lidar',t:'1–2 m LiDAR'},
+ {n:'Denmark',b:[54.5,8.0,57.8,15.2],c:'lidar',t:'1–2 m LiDAR'},
+ {n:'Estonia, Latvia, Lithuania',b:[53.9,20.9,59.7,28.3],c:'lidar',t:'1–2 m LiDAR'},
+ {n:'England and Wales',b:[49.9,-5.8,55.9,1.8],c:'lidar',t:'full coverage from 1 m LiDAR'},
+ {n:'Scotland',b:[54.6,-7.7,60.9,-0.7],c:'lidar',t:'LiDAR over most lowlands and southern uplands, 25K topographic maps elsewhere'},
+ {n:'Ireland',b:[51.3,-10.7,55.5,-5.4],c:'national',t:'10 m national DEM in the north, 50K topographic maps in the south'},
+ {n:'USA',b:[24.4,-125.0,49.5,-66.9],c:'national',t:'USGS 1/3″ topographic DEM'},
+ {n:'Alaska',b:[51.2,-179.9,71.6,-129.9],c:'national',t:'USGS 1/3″ topographic DEM'},
+ {n:'Canada',b:[41.7,-141.1,83.2,-52.6],c:'topo',t:'CDED topographic DEM, 3/4″'},
+ {n:'Japan',b:[24.0,122.9,45.6,146.0],c:'national',t:'10 m national DEM'},
+ {n:'New Zealand',b:[-47.4,166.3,-34.3,178.6],c:'national',t:'8 m national DEM, based on 20 m contours'},
+ {n:'Greenland',b:[59.7,-73.2,83.7,-11.3],c:'national',t:'8–10 m ArcticDEM and similar (second edition, 2021)'},
+ {n:'Romania (west of 27°E)',b:[43.6,20.2,48.3,27.0],c:'topo',t:'from 25K topographic maps'},
+ {n:'Bulgaria (mostly west of 24°E)',b:[41.2,22.3,44.3,24.0],c:'topo',t:'from 5K topographic maps; about half coverage further east'},
+ {n:'Hungary (west of 18°E)',b:[45.7,16.1,48.6,18.0],c:'topo',t:'low-resolution, partial, from 25K topographic maps'},
+ {n:'High Tatra',b:[49.0,19.6,49.4,20.5],c:'topo',t:'1″ DEM'},
+ {n:'Sierra de Gredos',b:[40.1,-6.6,40.4,-5.0],c:'topo',t:'1″ DEM, central Spain'}];
+const USGS=[{n:'Conterminous USA',b:[24.4,-125.0,49.5,-66.9]},{n:'Alaska',b:[51.2,-179.9,71.6,-129.9]},{n:'Hawaii',b:[18.8,-160.3,22.3,-154.7]}];
+const GA=[{n:'Australia',b:[-44.06,112.99,-9.99,154.0],t:'Geoscience Australia 1″ SRTM-derived DEM, DEM-S (smoothed) and DEM-H (hydrologically enforced); free from the ELVIS portal and as web services'}];
+const COL={srtm:'#2a8fb5',vf3:'#a0522d',lidar:'#0c8a8f',national:'#3b64c4',topo:'#d08a1e',usgs:'#4f9a3a',cop:'#7a5cc7',ga:'#c4452d',pick:'#e5487f'};
+const CLS={lidar:'LiDAR-based, 1–2 m',national:'national DEM, 8–10 m',topo:'topographic or SRTM-based, about 30 m'};
+const TERRA='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+const EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const PROF={car:{p:'routed-car',s:'driving'},bike:{p:'routed-bike',s:'bike'},foot:{p:'routed-foot',s:'foot'}};
+const HOME={c:[20,10],z:2};
+
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function msg(t,bad){const m=$('msg');m.textContent=t||'';m.style.color=bad?'#a12':''}
+// ---------- fetch indicators: banner in the panel and a pulsing dot on the rail icon ----------
+const jobs=new Map();let jobSeq=0;
+function startJob(secs,text){const id=++jobSeq,j={secs:[].concat(secs),text};jobs.set(id,j);renderJobs();
+  return{set(t){j.text=t;renderJobs()},end(){jobs.delete(id);renderJobs()}}}
+function renderJobs(){const by={};jobs.forEach(j=>j.secs.forEach(s=>(by[s]=by[s]||[]).push(j.text)));
+  document.querySelectorAll('.fetch').forEach(el=>{const t=by[el.dataset.f];el.hidden=!t;if(t)el.querySelector('.ft').textContent=t.join(' · ')});
+  document.querySelectorAll('#rail .ib').forEach(b=>{const on=!!by[b.dataset.s];b.classList.toggle('busy',on);if(on)b.setAttribute('aria-busy','true');else b.removeAttribute('aria-busy')})}
+let tileJob=null,tilePending=0;
+function tileStart(){tilePending++;if(!tileJob)tileJob=startJob('terrain','');tileJob.set('Loading elevation tiles ('+tilePending+' left)…')}
+function tileEnd(){tilePending=Math.max(0,tilePending-1);if(!tilePending){tileJob.end();tileJob=null}else tileJob.set('Loading elevation tiles ('+tilePending+' left)…')}
+
+// ---------- rail (see rail-hover-label skill) ----------
+const ICONS={
+ places:'<path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+ route:'<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
+ terrain:'<path d="M3 19l6-10 4 6 2-3 6 7z"/>',
+ coverage:'<rect x="4" y="4" width="16" height="16"/><path d="M4 12h16M12 4v16"/>',
+ osm:'<path d="M8 3L5 21M16 3l3 18M12 5v3M12 11v3M12 17v3"/>',
+ layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+ settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
+const SECS=[['places','Places'],['route','Route'],['terrain','Terrain'],['coverage','Coverage'],['osm','OSM'],['layers','Layers'],['settings','Settings']];
+const rail=$('rail');let active='coverage',open=true,cur=null,hideT=null;
+SECS.forEach(([id,name])=>{const b=document.createElement('button');b.type='button';b.className='ib'+(id==='settings'?' last':'');b.dataset.s=id;
+  b.setAttribute('aria-label',name);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[id]+'</svg><span class="nm">'+name+'</span>';rail.appendChild(b)});
+function phone(){return typeof matchMedia==='function'&&matchMedia('(max-width:700px)').matches}
+function syncRail(){rail.querySelectorAll('.ib').forEach(b=>{if(open&&b.dataset.s===active)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
+  document.querySelectorAll('#panel section').forEach(s=>{s.hidden=!(open&&s.dataset.s===active)});
+  document.body.classList.toggle('collapsed',!open);if(window.map)setTimeout(()=>map.invalidateSize(),0)}
+rail.addEventListener('click',e=>{const b=e.target.closest('.ib');if(!b)return;const id=b.dataset.s;
+  if(open&&id===active)open=false;else{active=id;open=true}syncRail()});
+function showExt(b){clearTimeout(hideT);if(cur&&cur!==b)cur.classList.remove('ext');b.classList.add('ext');cur=b}
+function hideExt(b){clearTimeout(hideT);hideT=setTimeout(()=>{b.classList.remove('ext');if(cur===b)cur=null},90)}
+rail.addEventListener('pointerover',e=>{if(phone()||e.pointerType==='touch')return;const b=e.target.closest('.ib');if(b)showExt(b)});
+rail.addEventListener('pointerout',e=>{if(phone())return;const b=e.target.closest('.ib');if(b&&!b.contains(e.relatedTarget))hideExt(b)});
+rail.addEventListener('focusin',e=>{if(phone())return;const b=e.target.closest('.ib');let fv=false;try{fv=b&&b.matches(':focus-visible')}catch(x){}if(fv)showExt(b)});
+rail.addEventListener('focusout',e=>{if(phone())return;const b=e.target.closest('.ib');if(b)hideExt(b)});
+
+// ---------- map and base layers ----------
+const map=window.map=L.map('map',{worldCopyJump:true,zoomSnap:.5}).setView(HOME.c,HOME.z);
+const bases={
+ light:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Esri, HERE, Garmin, © OpenStreetMap contributors'}),
+ img:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, Maxar, Earthstar Geographics, and the GIS User Community'}),
+ topo:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenTopoMap (CC-BY-SA), SRTM and © OpenStreetMap contributors'})};
+let base=bases.light.addTo(map);
+$('base').onchange=e=>{map.removeLayer(base);base=bases[e.target.value].addTo(map);base.bringToBack()};
+let ve=2;
+
+// ---------- Terrarium elevation tiles ----------
+const tcache=new Map();
+function loadTerra(z,x,y){const n=2**z;if(y<0||y>=n)return Promise.resolve(null);x=((x%n)+n)%n;const k=z+'/'+x+'/'+y;
+  if(tcache.has(k))return tcache.get(k);
+  const p=new Promise(res0=>{tileStart();const res=v=>{tileEnd();res0(v)};const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);res(g.getImageData(0,0,256,256).data)}catch(e){res(null)}};
+    im.onerror=()=>res(null);im.src=TERRA+z+'/'+x+'/'+y+'.png'});
+  tcache.set(k,p);if(tcache.size>400)tcache.delete(tcache.keys().next().value);return p}
+async function elevAt(lat,lon,z){z=z||12;const fx=lon2x(lon,z),fy=lat2y(lat,z),x=Math.floor(fx),y=Math.floor(fy),px=await loadTerra(z,x,y);if(!px)return null;
+  const i=Math.min(255,Math.floor((fy-y)*256)),j=Math.min(255,Math.floor((fx-x)*256)),o=(i*256+j)*4;return decodeTerrarium(px[o],px[o+1],px[o+2],px[o+3])}
+const TerraLayer=L.GridLayer.extend({createTile(co,done){const c=document.createElement('canvas');c.width=c.height=256;
+  loadTerra(co.z,co.x,co.y).then(px=>{if(px){const rgba=renderTerrarium(px,256,cellMetres(tileCenterLat(co.y,co.z),co.z),$('tmode').value,ve);
+    c.getContext('2d').putImageData(new ImageData(rgba,256,256),0,0)}done(null,c)});return c}});
+const terra=new TerraLayer({maxNativeZoom:15,maxZoom:19,opacity:.75,attribution:'Terrain: Mapzen/Tilezen on AWS Open Data (3DEP, SRTM, GMTED2010, ETOPO1)'});
+$('T-on').onchange=e=>{if(e.target.checked)terra.addTo(map);else map.removeLayer(terra)};
+$('tmode').onchange=()=>terra.redraw();
+$('opT').oninput=e=>terra.setOpacity(e.target.value/100);
+
+// ---------- coverage layers ----------
+let ctab='1';
+const K1=['usgs','ga','lidar','national','topo','srtm1'],K3=['srtm3','vf3'];
+const groups={};
+function boxLayer(list,cls,color,fillOp,tip){const g=L.layerGroup();
+  list.forEach(o=>{const r=L.rectangle([[o.b[0],o.b[1]],[o.b[2],o.b[3]]],{color,weight:1.5,fillColor:color,fillOpacity:fillOp,opacity:.9});
+    r.bindTooltip('<b>'+o.n+'</b><br>'+(o.t||tip||'')+(cls&&CLS[cls]?'<br>'+CLS[cls]:''),{sticky:true});g.addLayer(r)});return g}
+groups.usgs=boxLayer(USGS,null,COL.usgs,.18,'1/3″ (about 10 m) seamless DEM; 1 m LiDAR tiles in parts');
+groups.ga=boxLayer(GA,null,COL.ga,.2);
+['lidar','national','topo'].forEach(c=>groups[c]=boxLayer(VF.filter(o=>o.c==c),c,COL[c],.28));
+groups.srtm1=boxLayer([{n:'NASA SRTM 1″ (SRTMGL1)',b:[-56,-180,60,180],t:'About 30 m, void-filled v3.0. Covers land between 56°S and 60°N, which takes in South America except the southern tip of Tierra del Fuego.'}],null,COL.srtm,.1);
+groups.srtm3=boxLayer([{n:'NASA SRTM 3″ (SRTMGL3)',b:[-56,-180,60,180],t:'About 90 m, void-filled v3.0, land between 56°S and 60°N.'}],null,COL.srtm,.14);
+groups.vf3=boxLayer([{n:'Viewfinder 3″, north of SRTM',b:[60,-180,84,180],t:'Built from other sources where SRTM has no data. Rough extent.'},{n:'Viewfinder 3″, south of SRTM',b:[-85,-180,-56,180],t:'Mostly ocean; patches of land such as the far south of South America and sub-Antarctic islands. Rough extent.'}],null,COL.vf3,.22);
+groups.cop90=L.layerGroup([L.rectangle([[-85,-180],[85,180]],{color:COL.cop,weight:1.5,dashArray:'6 5',fill:false,interactive:false})]);
+groups.cop=L.layerGroup();
+function syncLayers(){const one=ctab==='1';
+  K1.concat(K3).forEach(k=>{const on=$('L-'+k).checked&&(K1.includes(k)?one:!one);
+    if(on&&!map.hasLayer(groups[k]))groups[k].addTo(map);if(!on&&map.hasLayer(groups[k]))map.removeLayer(groups[k])});
+  const c90=$('L-cop90').checked&&!one;if(c90&&!map.hasLayer(groups.cop90))groups.cop90.addTo(map);if(!c90&&map.hasLayer(groups.cop90))map.removeLayer(groups.cop90);
+  if($('L-cop').checked&&one){if(!map.hasLayer(groups.cop))groups.cop.addTo(map);drawCop()}else if(map.hasLayer(groups.cop))map.removeLayer(groups.cop);
+  ['usgs','ga','topo','national','lidar'].forEach(k=>groups[k].eachLayer(l=>l.bringToFront&&l.bringToFront()));
+  groups.srtm1.eachLayer(l=>l.bringToBack&&l.bringToBack())}
+function setCtab(t,focus){ctab=t==='3'?'3':'1';
+  ['1','3'].forEach(k=>{const b=$('ct'+k);b.setAttribute('aria-selected',String(ctab===k));b.tabIndex=ctab===k?0:-1;$('cov'+k).hidden=ctab!==k;if(focus&&ctab===k)b.focus()});
+  $('copStatus').hidden=ctab!=='1';syncLayers();refreshCell()}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-ct]');if(b){setCtab(b.dataset.ct);schedHash()}});
+document.querySelector('.tabs').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'||e.key==='Home'||e.key==='End'){e.preventDefault();setCtab(e.key==='ArrowLeft'||e.key==='Home'?'1':'3',true);schedHash()}});
+let copSet=null;
+function drawCop(){groups.cop.clearLayers();if(!$('L-cop').checked||ctab!=='1')return;
+  const z=map.getZoom();
+  if(z<6){const r=L.rectangle([[-85,-180],[85,180]],{color:COL.cop,weight:1,fillColor:COL.cop,fillOpacity:.08});
+    r.bindTooltip('<b>Copernicus GLO-30</b><br>30 m surface model, near-global land. Zoom in to see 1° cells.',{sticky:true});groups.cop.addLayer(r);return}
+  const b=map.getBounds(),s=Math.max(-85,Math.floor(b.getSouth())),n=Math.min(85,Math.ceil(b.getNorth())),
+        w=Math.max(-180,Math.floor(b.getWest())),e=Math.min(179,Math.ceil(b.getEast()));
+  if((n-s)*(e-w)>900)return;
+  for(let la=s;la<n;la++)for(let lo=w;lo<=e&&lo<180;lo++){
+    const has=copSet?copSet.has(copName(la,lo)):true;
+    groups.cop.addLayer(L.rectangle([[la,lo],[la+1,lo+1]],{color:COL.cop,weight:has?.8:.4,dashArray:has?null:'3 4',fillColor:COL.cop,fillOpacity:has?.1:0,opacity:has?.7:.35,interactive:false}))}}
+map.on('moveend',()=>{if(map.getZoom()>=6||groups.cop.getLayers().length<3)drawCop()});
+['L-cop','L-usgs','L-ga','L-lidar','L-national','L-topo','L-srtm1','L-srtm3','L-vf3','L-cop90'].forEach(id=>$(id).onchange=syncLayers);
+syncLayers();
+const copJob=startJob('coverage','Reading the Copernicus tile list…');
+fetch('https://copernicus-dem-30m.s3.amazonaws.com/tileList.txt').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
+  copSet=new Set(t.split(/\s+/).filter(Boolean));
+  $('copStatus').textContent='Copernicus tile list loaded: '+copSet.size.toLocaleString()+' cells. Dashed cells have no public GLO-30 tile (ocean or withheld).';drawCop();refreshCell()
+}).catch(()=>{$('copStatus').textContent='Could not read the Copernicus tile list from this page (offline or blocked), so cell availability is not checked. Download links still work.'}).finally(()=>copJob.end());
+
+// ---------- map clicks and cell lookup ----------
+let pickRect=null,pickLL=null,routeMode=false;
+function pickAt(ll){pickLL=ll;refreshCell();
+  elevAt(ll.lat,ll.lng,Math.min(14,Math.max(8,Math.round(map.getZoom())))).then(v=>{if(pickLL!==ll)return;$('elevOut').textContent=v==null?'No elevation tile here.':'Height at '+ll.lat.toFixed(4)+', '+ll.lng.toFixed(4)+': '+Math.round(v)+' m (terrain tiles)'})}
+map.on('click',e=>{if(routeMode){addRoutePoint(e.latlng.wrap());return}pickAt(e.latlng.wrap())});
+function inBox(b,lat,lon){return lat>=b[0]&&lat<=b[2]&&lon>=b[1]&&lon<=b[3]}
+function cell3Html(lat,lon,name){const inS=lat>=-56&&lat<60;
+  return'<div class="code">'+name+'</div><div class="small">south-west corner '+lat+'°, '+lon+'°</div><ul>'+
+  (inS?'<li><span class="tag" style="background:'+COL.srtm+'">NASA SRTM 3″</span> SRTMGL3, 1201 × 1201, void-filled, about 90 m. Free with an Earthdata login. <a href="https://www.earthdata.nasa.gov/data/catalog/lpcloud-srtmgl3-003" target="_blank" rel="noopener">NASA data page</a></li>':
+   '<li class="small">NASA SRTM has nothing here: it only covers 56°S to 60°N.</li>')+
+  '<li><span class="tag" style="background:'+COL.vf3+'">Viewfinder 3″</span> worldwide, SRTM-based with voids filled from other sources'+(inS?'':', and the only 3″ source here besides Copernicus')+'. Find <b>'+name+'.hgt</b> in its regional zip: <a href="https://viewfinderpanoramas.org/dem3.html" target="_blank" rel="noopener">3″ downloads</a> · <a href="https://viewfinderpanoramas.org/Coverage%20map%20viewfinderpanoramas_org3.htm" target="_blank" rel="noopener">coverage map</a></li>'+
+  '<li><span class="tag" style="background:'+COL.cop+'">Copernicus GLO-90</span> 90 m, near-global land. <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank" rel="noopener">AWS Open Data page</a></li>'+
+  '<li class="small">Drop the .hgt or the Viewfinder .zip on the Terrain tab to preview it.</li></ul>'}
+function refreshCell(){if(!pickLL)return;
+  const lat=Math.floor(pickLL.lat),lon=Math.floor(pickLL.lng),name=cellName(lat,lon),cn=copName(lat,lon);
+  if(pickRect)map.removeLayer(pickRect);
+  pickRect=L.rectangle([[lat,lon],[lat+1,lon+1]],{color:COL.pick,weight:2.5,fill:false,interactive:false}).addTo(map);
+  if(ctab==='3'){$('cell').innerHTML=cell3Html(lat,lon,name);return}
+  const hits=[],cx=lat+.5,cy=lon+.5;
+  GA.forEach(o=>{if(inBox(o.b,cx,cy))hits.push('<li><span class="tag" style="background:'+COL.ga+'">Geoscience Australia</span> 1″ SRTM-derived DEM (about 30 m), national. <a href="http://www.ga.gov.au/elvis/" target="_blank" rel="noopener">ELVIS portal</a> · <a href="https://services.ga.gov.au/gis/services/DEM_SRTM_1Second_2024/MapServer/WMSServer?request=GetCapabilities&service=WMS" target="_blank" rel="noopener">WMS</a> · <a href="https://services.ga.gov.au/gis/services/DEM_SRTM_1Second_2024/MapServer/WCSServer?request=GetCapabilities&service=WCS" target="_blank" rel="noopener">WCS</a><br><span class="small">Full downloads are 20+ GB; the WCS lets you request a small area.</span></li>')});
+  if(lat>=-56&&lat<60)hits.push('<li><span class="tag" style="background:'+COL.srtm+'">NASA SRTM 1″</span> SRTMGL1, about 30 m, void-filled. Free with an Earthdata login; the AWS fetch above needs none.</li>');
+  VF.forEach(o=>{if(inBox(o.b,cx,cy))hits.push('<li><span class="tag" style="background:'+COL[o.c]+'">Viewfinder 1″</span> '+o.n+': '+o.t+' <span class="small">(rough extent)</span></li>')});
+  USGS.forEach(o=>{if(inBox(o.b,cx,cy))hits.push('<li><span class="tag" style="background:'+COL.usgs+'">USGS 3DEP</span> '+o.n+': 1/3″ (about 10 m) seamless DEM, 1 m LiDAR tiles in parts</li>')});
+  let cop;
+  if(copSet)cop=copSet.has(cn)?'<span class="good">available</span> in the public GLO-30 list':'<span class="warn">not in the public GLO-30 list</span> (ocean or withheld)';
+  else cop='availability not checked';
+  const tif='https://copernicus-dem-30m.s3.amazonaws.com/'+cn+'/'+cn+'.tif';
+  const skadi='https://elevation-tiles-prod.s3.amazonaws.com/skadi/'+(lat<0?'S':'N')+String(Math.abs(lat)).padStart(2,'0')+'/'+name+'.hgt.gz';
+  $('cell').innerHTML='<div class="code">'+name+'</div><div class="small">south-west corner '+lat+'°, '+lon+'°</div><ul>'+
+   '<li><span class="tag" style="background:'+COL.cop+'">Copernicus GLO-30</span> '+cop+'<br><a href="'+tif+'" target="_blank" rel="noopener">GeoTIFF (COG)</a> · convert with <code>geotiff_to_hgt.py</code></li>'+
+   '<li><b>1″ HGT from AWS (skadi)</b>, 3601 × 3601, about 10–25 MB zipped<br><button class="b" type="button" data-skadi="'+lat+','+lon+'" style="margin:4px 0">Fetch and preview this cell</button><br><a href="'+skadi+'" target="_blank" rel="noopener">'+name+'.hgt.gz</a> <span class="small">direct download</span></li>'+
+   (hits.length?hits.join(''):'<li class="small">No 1″ source listed here besides Copernicus. Viewfinder only has 3″ (about 90 m) for this cell.</li>')+
+   '<li><a href="https://viewfinderpanoramas.org/Coverage%20map%20viewfinderpanoramas_org3.htm" target="_blank" rel="noopener">Viewfinder 3″ coverage map</a> · <a href="https://viewfinderpanoramas.org/dem3.html" target="_blank" rel="noopener">3″ downloads</a> · <a href="https://viewfinderpanoramas.org/dem1.html" target="_blank" rel="noopener">1″ downloads</a></li></ul>'}
+
+// ---------- places search ----------
+function goTo(lat,lon,bb,label){pickLL=L.latLng(lat,lon);if(bb)map.fitBounds([[bb[0],bb[2]],[bb[1],bb[3]]],{maxZoom:15});else map.setView([lat,lon],13);refreshCell();msg(label||'')}
+$('sf').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim(),ul=$('sres');ul.innerHTML='';if(!q)return;
+  const ll=parseLatLon(q);if(ll){goTo(ll.lat,ll.lon,null,'');return}
+  msg('');const J=startJob('places','Searching Nominatim…');let items=[];
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q='+encodeURIComponent(q));if(!r.ok)throw 0;
+    items=(await r.json()).map(o=>({name:o.display_name,lat:+o.lat,lon:+o.lon,bb:o.boundingbox&&o.boundingbox.map(Number)}))}
+  catch(x){J.set('Nominatim did not answer, trying Photon…');try{const r=await fetch('https://photon.komoot.io/api/?limit=6&q='+encodeURIComponent(q));const j=await r.json();
+    items=j.features.map(f=>{const p=f.properties,x=p.extent;return{name:[p.name,p.city,p.state,p.country].filter(Boolean).join(', '),lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],bb:x&&[x[3],x[1],x[0],x[2]]}})}
+    catch(y){J.end();msg('Search failed: both Nominatim and Photon were unreachable.',true);return}}
+  J.end();msg(items.length?'':'No places found.');
+  items.forEach(it=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=it.name;b.onclick=()=>goTo(it.lat,it.lon,it.bb);li.appendChild(b);ul.appendChild(li)})};
+
+// ---------- route (OSRM) ----------
+const routeGroup=L.layerGroup().addTo(map);let routePts=[],routeCoords=null,bufRect=null,routeSeq=0,keepView=false;
+function setRouteMode(on){routeMode=on;$('rpick').textContent=on?'Click the map…':'Pick start and end';map.getContainer().style.cursor=on?'crosshair':''}
+$('rpick').onclick=()=>{clearRoute();setRouteMode(true);$('rhelp').textContent='Click the start point.'};
+$('rclear').onclick=clearRoute;
+function clearRoute(){schedHash();routeSeq++;routeGroup.clearLayers();routePts=[];routeCoords=null;bufRect=null;setRouteMode(false);$('rinfo').innerHTML='';$('rdRoute').disabled=true;$('rhelp').textContent='Press the button, then click the start and the end on the map.'}
+function addRoutePoint(ll){schedHash();routePts.push(ll);L.circleMarker(ll,{radius:7,color:'#fff',weight:2,fillColor:routePts.length==1?'#1d6b3a':'#a12',fillOpacity:1}).addTo(routeGroup);
+  if(routePts.length==1)$('rhelp').textContent='Now click the end point.';
+  else{setRouteMode(false);$('rhelp').textContent='Routing…';runRoute().catch(e=>{$('rhelp').textContent='';msg('Route failed: '+e.message,true)})}}
+async function runRoute(){const seq=++routeSeq,pr=PROF[$('rprof').value],[a,b]=routePts,J=startJob('route','Requesting the route from OSRM…');
+  try{await routeInner(seq,pr,a,b,J)}finally{J.end()}}
+async function routeInner(seq,pr,a,b,J){
+  const r=await fetch('https://routing.openstreetmap.de/'+pr.p+'/route/v1/'+pr.s+'/'+a.lng+','+a.lat+';'+b.lng+','+b.lat+'?overview=full&geometries=geojson');
+  const j=await r.json();if(j.code!=='Ok')throw new Error(j.message||j.code);if(seq!==routeSeq)return;
+  const rt=j.routes[0];routeCoords=rt.geometry.coordinates.map(c=>[c[1],c[0]]);
+  L.polyline(routeCoords,{color:COL.pick,weight:4}).addTo(routeGroup);if(keepView)keepView=false;else map.fitBounds(routeCoords);drawBuffer();
+  $('rdRoute').disabled=false;$('rhelp').textContent='';
+  const mins=Math.round(rt.duration/60);
+  $('rinfo').innerHTML='<div class="card"><b>'+(rt.distance/1000).toFixed(1)+' km</b>, about '+(mins>=60?Math.floor(mins/60)+' h '+mins%60+' min':mins+' min')+'<div id="prof" class="small" style="margin-top:8px">Reading elevation…</div></div>';
+  const sm=sampleRoute(routeCoords,100);let k=0;J.set('Reading elevation along the route (0 of 100)…');
+  const es=await Promise.all(sm.pts.map(async p=>{const v=await elevAt(p[0],p[1],11);J.set('Reading elevation along the route ('+(++k)+' of 100)…');return v}));
+  if(seq!==routeSeq)return;let up=0,dn=0;for(let i=1;i<es.length;i++){if(es[i]!=null&&es[i-1]!=null){const d=es[i]-es[i-1];if(d>0)up+=d;else dn-=d}}
+  const v=es.filter(x=>x!=null);
+  $('prof').innerHTML=v.length>1?profileSvg(es,sm.total)+'<p style="margin-top:6px">Climb about '+Math.round(up)+' m, descent about '+Math.round(dn)+' m, from '+Math.round(Math.min(...v))+' to '+Math.round(Math.max(...v))+' m. Sampled every '+Math.round(sm.total/99)+' m from the terrain tiles, so small ups and downs are missed.</p>':'No elevation tiles were available along the route.'}
+function drawBuffer(){if(!routeCoords)return;if(bufRect)routeGroup.removeLayer(bufRect);const b=corridorBox(routeCoords,+$('buf').value||2);
+  bufRect=L.rectangle([[b[0],b[1]],[b[2],b[3]]],{color:COL.pick,weight:1.5,dashArray:'6 5',fill:false,interactive:false}).addTo(routeGroup)}
+$('buf').onchange=drawBuffer;
+
+// ---------- OSM roads (Overpass) ----------
+const roadsGroup=L.layerGroup().addTo(map),cvr=L.canvas({padding:.5});let lastEls=null,lastBox=null;
+const HW={motorway:['#e0492f',3],trunk:['#e0492f',3],primary:['#e08a2f',2.5],secondary:['#d6b83a',2],tertiary:['#8aa24a',1.8],residential:['#6b7780',1.2],service:['#9aa4ab',1],track:['#8b6b3e',1.2],path:['#c0398a',1],footway:['#c0398a',1],cycleway:['#0c8a8f',1.2]};
+async function overpass(q,J){let last;for(let k=0;k<3;k++){try{
+  J&&J.set('Asking Overpass server '+(k%EP.length+1)+' of '+EP.length+' (try '+(k+1)+' of 3)…');
+  const r=await fetch(EP[k%EP.length],{method:'POST',body:'data='+encodeURIComponent(q)});if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();if(j.remark&&!(j.elements||[]).length)throw new Error(j.remark);return j.elements||[]}catch(e){last=e;if(k<2){J&&J.set('Overpass is busy ('+e.message+'). Trying the next server…');await sleep(k?4000:1500)}}}throw last}
+const FEAT={highway:'highway',building:'building',waterway:'waterway',water:'natural=water'},FRELS={building:true,water:true};
+function styleFor(t,closed){t=t||{};
+  if(t.building)return closed?{poly:1,color:'#a35c3a',weight:1,fill:true,fillOpacity:.35}:{color:'#a35c3a',weight:1};
+  if(t.waterway)return{color:'#3b7fc4',weight:1.5};
+  if(t.natural==='water')return closed?{poly:1,color:'#3b7fc4',weight:1,fill:true,fillOpacity:.35}:{color:'#3b7fc4',weight:1};
+  const h=HW[t.highway]||['#6b7780',1];return{color:h[0],weight:h[1]}}
+function drawRoads(els,box){roadsGroup.clearLayers();const nodes=new Map(),wc=new Map();let nw=0,nr=0,tw=0,tr=0;
+  for(const e of els)if(e.type==='node')nodes.set(e.id,[e.lat,e.lon]);
+  for(const e of els)if(e.type==='way'){const pts=(e.nodes||[]).map(i=>nodes.get(i)).filter(Boolean);wc.set(e.id,pts);if(isFeature(e.tags))tw++}
+  const add=(st,pts,poly)=>{const o={renderer:cvr,color:st.color,weight:st.weight,interactive:false};
+    if(poly){o.fill=true;o.fillColor=st.color;o.fillOpacity=st.fillOpacity;L.polygon(pts,o).addTo(roadsGroup)}else L.polyline(pts,o).addTo(roadsGroup)};
+  for(const e of els){if(e.type!=='way'||!isFeature(e.tags))continue;if(nw>=25000)break;const pts=wc.get(e.id);if(!pts||pts.length<2)continue;nw++;
+    const closed=e.nodes[0]===e.nodes[e.nodes.length-1],st=styleFor(e.tags,closed);add(st,pts,!!st.poly)}
+  for(const e of els){if(e.type!=='relation'||!isFeature(e.tags))continue;tr++;if(nr>=5000)continue;
+    const polys=relationPolys(e,wc);if(!polys.length)continue;nr++;const st=styleFor(e.tags,true);polys.forEach(pg=>add(st,pg,true))}
+  lastEls=els;lastBox=box;
+  $('rdInfo').textContent=tw.toLocaleString()+' ways'+(tr?' and '+tr.toLocaleString()+' relations (multipolygons)':'')+', '+nodes.size.toLocaleString()+' nodes'+(tw>nw?' (drawing the first '+nw.toLocaleString()+' ways)':'')+'.';
+  $('rdPbf').disabled=!(tw||tr);$('rdClear').disabled=false}
+async function loadRoads(q,box,btn){btn.disabled=true;msg('');const J=startJob('osm','Asking Overpass…');
+  try{drawRoads(await overpass(q,J),box);msg('')}catch(e){msg('Overpass failed: '+e.message+'. Try a smaller area or again later.',true)}finally{J.end();btn.disabled=false;if(btn===$('rdRoute'))btn.disabled=!routeCoords}}
+$('rdView').onclick=()=>{const b=map.getBounds(),box=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()],ar=bboxArea(box),f=$('feat').value,cap=f==='building'?0.01:0.05;
+  if(ar>cap){msg('This view is '+ar.toFixed(3)+' square degrees. Zoom in to under '+cap+' (about '+(f==='building'?'10':'20')+' km across) so Overpass can answer.',true);return}
+  loadRoads(overpassWays(box,FEAT[f],FRELS[f]),box,$('rdView'))};
+$('rdRoute').onclick=()=>{if(!routeCoords)return;const km=+$('buf').value||2,box=corridorBox(routeCoords,km);loadRoads(overpassAround(routeCoords,km*1000,FEAT[$('feat').value],FRELS[$('feat').value]),box,$('rdRoute'))};
+$('rdClear').onclick=()=>{roadsGroup.clearLayers();lastEls=null;$('rdInfo').textContent='';$('rdPbf').disabled=true;$('rdClear').disabled=true};
+$('rdPbf').onclick=async()=>{if(!lastEls)return;const J=startJob('osm','Writing the .osm.pbf…');try{const blob=await toPBF(lastEls,lastBox),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='osm-'+lastBox.map(x=>x.toFixed(3)).join('_')+'.osm.pbf';document.body.appendChild(a);a.click();a.remove()}catch(e){msg('Could not write the .osm.pbf: '+e.message,true)}finally{J.end()}};
+function updSlice(){const c=map.getCenter();$('sliceLink').href='https://slice.openstreetmap.us/#'+Math.max(0,Math.round(map.getZoom()))+'/'+c.lat.toFixed(4)+'/'+c.lng.toFixed(4)}
+map.on('moveend',updSlice);updSlice();
+
+// ---------- fetch a 1 arc-second HGT cell from AWS (skadi) ----------
+const SKADI='https://s3.amazonaws.com/elevation-tiles-prod/skadi/';
+async function fetchSkadi(lat,lon){const name=cellName(lat,lon),band=(lat<0?'S':'N')+String(Math.abs(lat)).padStart(2,'0'),J=startJob(['coverage','terrain'],'Downloading '+name+'.hgt.gz…');
+  try{const r=await fetch(SKADI+band+'/'+name+'.hgt.gz');
+    if(!r.ok)throw new Error(r.status===403||r.status===404?'no tile for this cell (ocean, or outside the source coverage)':'HTTP '+r.status);
+    const total=+(r.headers.get('content-length')||0),rd=r.body.getReader(),chunks=[];let got=0;
+    for(;;){const{done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;
+      J.set('Downloading '+name+'.hgt.gz: '+(got/1048576).toFixed(1)+(total?' of '+(total/1048576).toFixed(1):'')+' MB…')}
+    if(typeof DecompressionStream==='undefined')throw new Error('this browser cannot unzip .gz files');
+    J.set('Unzipping '+name+'…');
+    const buf=await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    await addBuffer(name+'.hgt',buf,J);active='terrain';open=true;syncRail();msg('')}
+  catch(e){msg('Could not fetch '+name+': '+e.message+(e instanceof TypeError?' (the browser may have blocked the request, or you are offline)':''),true)}
+  finally{J.end()}}
+$('cell').addEventListener('click',e=>{const b=e.target.closest('[data-skadi]');if(!b)return;const[la,lo]=b.dataset.skadi.split(',').map(Number);fetchSkadi(la,lo)});
+
+// ---------- HGT preview ----------
+const loaded=[];let mode='relief',busy=Promise.resolve();
+function arcsecLabel(n){const a=3600/(n-1);return a>=1?(Math.round(a*10)/10)+'″':'1/'+Math.round(1/a)+'″'}
+async function addBuffer(name,buf,J){
+  const pos=parseHgtName(name);if(!pos)throw new Error(name+': cannot read the cell from the file name (expected like S38E144.hgt)');
+  J&&J.set('Checking '+name+'…');const{n,z}=readHgt(buf),st=stats(z),chk=upsampleCheck(z,n);J&&J.set('Drawing shading for '+name+'…');
+  const rec={name:cellName(pos.lat,pos.lon),lat:pos.lat,lon:pos.lon,n,z,st,chk,overlay:null};
+  const old=loaded.findIndex(r=>r.name==rec.name);if(old>=0)removeTile(old,true);
+  loaded.push(rec);await renderTile(rec);listTiles();map.fitBounds([[pos.lat,pos.lon],[pos.lat+1,pos.lon+1]]);
+  pickLL=L.latLng(pos.lat+.5,pos.lon+.5);refreshCell()}
+function renderTile(rec){return new Promise(res=>setTimeout(()=>{
+  const{n,z,st,lat}=rec,rgba=renderRGBA(z,n,lat,mode,st,ve),c=document.createElement('canvas');c.width=c.height=n;
+  c.getContext('2d').putImageData(new ImageData(rgba,n,n),0,0);
+  c.toBlob(b=>{if(rec.overlay)map.removeLayer(rec.overlay);
+    rec.overlay=L.imageOverlay(URL.createObjectURL(b),[[rec.lat,rec.lon],[rec.lat+1,rec.lon+1]],{opacity:$('opH').value/100,interactive:false});
+    if($('V-hgt').checked)rec.overlay.addTo(map);res()})},20))}
+function removeTile(i,quiet){const r=loaded[i];if(r.overlay)map.removeLayer(r.overlay);loaded.splice(i,1);if(!quiet)listTiles()}
+function listTiles(){const box=$('tiles');box.innerHTML='';
+  loaded.forEach(r=>{const kmN=(30.87*3600/(r.n-1)),kmE=kmN*Math.cos((r.lat+.5)*Math.PI/180),vp=100*r.st.voids/r.z.length;
+    let q;
+    if(r.chk&&r.chk.kind)q='<span class="warn">Looks '+(r.chk.kind=='interpolated'?'interpolated':'stretched')+' from 3″ data: real detail is about 90 m, not 30 m.</span>';
+    else if(r.chk)q='<span class="good">No sign of 3″ stretching.</span>';else q='<span class="small">Too small for a stretch check.</span>';
+    const d=document.createElement('div');d.className='tile';
+    d.innerHTML='<b>'+r.name+'</b> <span class="small">'+r.n+' × '+r.n+' posts, '+arcsecLabel(r.n)+'</span><dl>'+
+     '<dt>Spacing</dt><dd>about '+kmN.toFixed(0)+' m N–S, '+kmE.toFixed(0)+' m E–W</dd>'+
+     '<dt>Height</dt><dd>'+r.st.min+' to '+r.st.max+' m, mean '+r.st.mean.toFixed(0)+' m</dd>'+
+     '<dt>Voids</dt><dd>'+r.st.voids.toLocaleString()+' ('+vp.toFixed(2)+'%)</dd>'+
+     '<dt>Sea level</dt><dd>'+(100*r.st.zero/r.z.length).toFixed(1)+'% exactly 0 m</dd>'+
+     '<dt>Check</dt><dd>'+q+'</dd></dl><div class="acts"><button class="b ghost" type="button">Zoom to</button><button class="b ghost" type="button">Remove</button></div>';
+    const[bz,br]=d.querySelectorAll('button');bz.onclick=()=>map.fitBounds([[r.lat,r.lon],[r.lat+1,r.lon+1]]);br.onclick=()=>removeTile(loaded.indexOf(r));
+    box.appendChild(d)})}
+async function handleFiles(files){
+  busy=busy.then(async()=>{
+    for(const f of files){
+      const J=startJob('terrain','Reading '+f.name+'…');
+      try{msg('');
+        if(/\.zip$/i.test(f.name)){
+          if(!window.JSZip)throw new Error('zip support did not load (offline?)');
+          const zip=await JSZip.loadAsync(f),ents=Object.values(zip.files).filter(e=>!e.dir&&/\.hgt$/i.test(e.name));
+          if(!ents.length)throw new Error(f.name+': no .hgt files inside');
+          const cap=ents.slice(0,12);if(ents.length>cap.length)msg('Zip has '+ents.length+' HGT files; loading the first 12 to keep memory low.');
+          for(const e of cap){J.set('Unzipping '+e.name+'…');await addBuffer(e.name.split('/').pop(),await e.async('arraybuffer'),J)}
+        }else if(/\.gz$/i.test(f.name)){
+          const buf=await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+          await addBuffer(f.name.replace(/\.gz$/i,''),buf,J)
+        }else await addBuffer(f.name,await f.arrayBuffer(),J);
+        msg('')}catch(err){msg(err.message,true)}finally{J.end()}}});
+  return busy}
+$('file').onchange=e=>{handleFiles([...e.target.files]);e.target.value=''};
+$('pick').onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();$('file').click()}};
+['dragenter','dragover'].forEach(t=>window.addEventListener(t,e=>{e.preventDefault();$('drop').classList.add('over')}));
+['dragleave','drop'].forEach(t=>window.addEventListener(t,e=>{e.preventDefault();$('drop').classList.remove('over')}));
+window.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length){active='terrain';open=true;syncRail();handleFiles([...e.dataTransfer.files])}});
+function redrawAll(){busy=busy.then(async()=>{if(!loaded.length)return;const J=startJob('terrain','Redrawing HGT shading…');try{for(const r of loaded)await renderTile(r)}finally{J.end()}})}
+$('mode').onchange=e=>{mode=e.target.value;redrawAll()};
+$('opH').oninput=e=>loaded.forEach(r=>r.overlay&&r.overlay.setOpacity(e.target.value/100));
+$('V-hgt').onchange=e=>loaded.forEach(r=>{if(!r.overlay)return;if(e.target.checked)r.overlay.addTo(map);else map.removeLayer(r.overlay)});
+$('V-roads').onchange=e=>{if(e.target.checked)roadsGroup.addTo(map);else map.removeLayer(roadsGroup)};
+$('V-route').onchange=e=>{if(e.target.checked)routeGroup.addTo(map);else map.removeLayer(routeGroup)};
+$('pix').onchange=e=>$('map').classList.toggle('pixels',e.target.checked);
+$('ve').onchange=e=>{ve=+e.target.value;$('veV').textContent=ve+'×';terra.redraw();redrawAll()};
+$('ve').oninput=e=>{$('veV').textContent=e.target.value+'×'};
+$('home').onclick=()=>map.setView(HOME.c,HOME.z);
+// ---------- shareable view (state lives in the address hash) ----------
+const COVK=['cop','ga','usgs','lidar','national','topo','srtm1'],COV3K=['srtm3','vf3','cop90'],SECIDS=SECS.map(x=>x[0]);
+function stateToHash(){const c=map.getCenter(),z=Math.round(map.getZoom()*2)/2,P=['map='+z+'/'+c.lat.toFixed(4)+'/'+c.lng.toFixed(4)];
+  if($('base').value!=='light')P.push('base='+$('base').value);
+  const on=COVK.filter(k=>$('L-'+k).checked);if(on.length!==COVK.length)P.push('cov='+on.join(','));
+  if(ctab!=='1')P.push('ct='+ctab);
+  const on3=COV3K.filter(k=>$('L-'+k).checked);if(on3.join()!=='srtm3,vf3')P.push('cov3='+on3.join(','));
+  if($('T-on').checked)P.push('terrain=1');
+  const off=[['roads','V-roads'],['route','V-route'],['hgt','V-hgt']].filter(x=>!$(x[1]).checked).map(x=>x[0]);if(off.length)P.push('hide='+off.join(','));
+  if($('tmode').value!=='relief')P.push('tm='+$('tmode').value);
+  if(ve!==2)P.push('ve='+ve);
+  if($('feat').value!=='highway')P.push('feat='+$('feat').value);
+  P.push('sec='+(open?active:'none'));
+  if(pickLL)P.push('pick='+pickLL.lat.toFixed(4)+','+pickLL.lng.toFixed(4));
+  if(routePts.length===2){P.push('route='+routePts.map(p=>p.lat.toFixed(5)+','+p.lng.toFixed(5)).join(';'));
+    if($('rprof').value!=='car')P.push('prof='+$('rprof').value);if($('buf').value!=='2')P.push('buf='+$('buf').value)}
+  return'#'+P.join('&')}
+function setCheck(id,v){const el=$(id);el.checked=v;if(el.onchange)el.onchange({target:el})}
+function setSel(id,v){const el=$(id);if([...el.options].some(o=>o.value===v)){el.value=v;if(el.onchange)el.onchange({target:el})}}
+const num=(v,lo,hi)=>{v=Number(v);return isFinite(v)&&v>=lo&&v<=hi?v:null};
+function applyHash(){const raw=location.hash.replace(/^#/,'');if(!raw)return false;const q={};
+  raw.split('&').forEach(kv=>{const i=kv.indexOf('=');if(i>0){try{q[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1))}catch(e){}}});
+  if(q.map){const[z,la,lo]=q.map.split('/'),zz=num(z,0,19),a=num(la,-85,85),b=num(lo,-180,180);if(zz!=null&&a!=null&&b!=null){map.setView([a,b],zz);keepView=true}}
+  setCtab(q.ct==='3'?'3':'1');
+  if(q.base)setSel('base',q.base);
+  if(q.cov!==undefined){const on=q.cov.split(',');COVK.forEach(k=>{$('L-'+k).checked=on.includes(k)});syncLayers()}
+  if(q.cov3!==undefined){const on=q.cov3.split(',');COV3K.forEach(k=>{$('L-'+k).checked=on.includes(k)});syncLayers()}
+  setCheck('T-on',q.terrain==='1');
+  if(q.hide){const h=q.hide.split(',');setCheck('V-roads',!h.includes('roads'));setCheck('V-route',!h.includes('route'));setCheck('V-hgt',!h.includes('hgt'))}
+  if(q.tm)setSel('tmode',q.tm);
+  if(q.ve){const v=num(q.ve,1,5);if(v!=null){$('ve').value=v;ve=v;$('veV').textContent=v+'×'}}
+  if(q.feat)setSel('feat',q.feat);
+  if(q.sec){if(q.sec==='none')open=false;else if(SECIDS.includes(q.sec)){active=q.sec;open=true}syncRail()}
+  if(q.prof)setSel('rprof',q.prof);
+  if(q.buf){const v=num(q.buf,0.1,50);if(v!=null)$('buf').value=v}
+  if(q.pick){const[a,b]=q.pick.split(',').map(Number);if(num(a,-85,85)!=null&&num(b,-180,180)!=null)pickAt(L.latLng(a,b))}
+  if(q.route){const pr=q.route.split(';').map(x=>x.split(',').map(Number));
+    if(pr.length===2&&pr.every(p=>num(p[0],-85,85)!=null&&num(p[1],-180,180)!=null)){const kv=keepView;clearRoute();keepView=kv;pr.forEach(p=>addRoutePoint(L.latLng(p[0],p[1])))}else keepView=false}else keepView=false
+  return true}
+let hashT=null,lastHash='';
+function writeHash(){const h=stateToHash();lastHash=h;try{history.replaceState(null,'',h)}catch(e){}$('shareUrl').value=location.href.split('#')[0]+h}
+function schedHash(){clearTimeout(hashT);hashT=setTimeout(writeHash,250)}
+document.addEventListener('change',schedHash);document.addEventListener('input',schedHash);
+map.on('moveend click',schedHash);rail.addEventListener('click',schedHash);
+window.addEventListener('hashchange',()=>{if(location.hash!==lastHash)applyHash()});
+$('copyLink').onclick=async()=>{writeHash();const u=$('shareUrl').value;
+  try{await navigator.clipboard.writeText(u);msg('Link copied.')}catch(e){$('shareUrl').select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}msg(ok?'Link copied.':'Copy the selected link with your keyboard.')}};
+syncRail();applyHash();writeHash();
+</script>
+</body>
+</html>
